@@ -24,9 +24,23 @@ const OrganC: React.FC<{ k: OrganK; pose: OrganPose; p: V3; f: number; h?: numbe
 );
 const FxC: React.FC<{ p: V3; h: number; px: [number, number]; f: number; draw: (c: CanvasRenderingContext2D) => void; face?: 'cam' | 'fixed' }> = (q) => <Card {...q} frame={q.f} />;
 
-const mcPose = (f: number, mood: Mood, extra: Partial<Pose> = {}): Pose => ({
-  face: { mood, talk: mcTalk(f), blink: blink(f, 1) }, bob: bob(f, 1, 4), ...extra,
-});
+// ---------- motion helpers ----------
+export const ramp = (f: number, at: number, len = 10) => ease((f - at) / len);
+// smoothed mouth: light 3-tap filter so lips never flicker for a single frame
+const smooth = (g: (f: number) => number, f: number) => Math.round(0.25 * g(f - 1) + 0.5 * g(f) + 0.25 * g(f + 1));
+// talking energy 0..1 over the last few frames, drives head nods and body bounce
+const env = (g: (f: number) => number, f: number) => { let a = 0; for (let i = 0; i < 6; i++) a += g(f - i); return a / 18; };
+const mcPose = (f: number, mood: Mood, extra: Partial<Pose> = {}): Pose => {
+  const e = env(mcTalk, f);
+  return {
+    face: { mood, talk: smooth(mcTalk, f), blink: blink(f, 1) },
+    bob: Math.sin(f * 0.07) * 2.5 - e * 4 * Math.abs(Math.sin(f * 0.32)),
+    breathe: Math.sin(f * 0.07), lean: Math.sin(f * 0.031) * 1.1,
+    nod: e * Math.sin(f * 0.32),
+    ...extra,
+    headTilt: (extra.headTilt ?? 0) + Math.sin(f * 0.045) * 1.6 + e * 2.2 * Math.sin(f * 0.17),
+  };
+};
 
 // MC marks
 const MK: V3 = [KX + 0.9, 0, -1.75];          // kitchen, in front of the counter
@@ -43,11 +57,12 @@ const ROW: Record<OrganK, V3> = {
 };
 const SEED: Record<OrganK, number> = { brain: 2, heart: 3, liver: 4, intestines: 5, tooth: 6, stomach: 7, bladder: 8, kidneys: 9, pancreas: 10 };
 const ALL = Object.keys(ROW) as OrganK[];
-type CrewOpt = { mood?: Mood; moods?: Partial<Record<OrganK, Mood>>; arms?: Partial<Record<OrganK, OrganPose['arms']>>; only?: OrganK[]; level?: number; droop?: Partial<Record<OrganK, number>>; at?: Partial<Record<OrganK, V3>> };
+type CrewOpt = { arms2?: Partial<Record<OrganK, OrganPose['arms']>>; armT?: Partial<Record<OrganK, number>>; mood?: Mood; moods?: Partial<Record<OrganK, Mood>>; arms?: Partial<Record<OrganK, OrganPose['arms']>>; only?: OrganK[]; level?: number; droop?: Partial<Record<OrganK, number>>; at?: Partial<Record<OrganK, V3>> };
 const crew = (f: number, o: CrewOpt = {}) => (o.only ?? ALL).map((k) => (
   <OrganC key={k} k={k} f={f} p={o.at?.[k] ?? ROW[k]} pose={{
-    face: { mood: o.moods?.[k] ?? o.mood ?? 'neutral', talk: mouth(k, f), blink: blink(f, SEED[k]) },
-    wave: f / 30 + SEED[k] * 0.1, arms: o.arms?.[k] ?? 'down', level: k === 'bladder' ? o.level ?? 0.6 : undefined, droop: o.droop?.[k],
+    face: { mood: o.moods?.[k] ?? o.mood ?? 'neutral', talk: smooth((g) => mouth(k, g), f), blink: blink(f, SEED[k]) },
+    wave: f / 30 + SEED[k] * 0.1, arms: o.arms?.[k] ?? 'down', arms2: o.arms2?.[k], armT: o.armT?.[k], level: k === 'bladder' ? o.level ?? 0.6 : undefined, droop: o.droop?.[k],
+    sq: 0.016 * Math.sin(f * 0.12 + SEED[k]) + env((g) => mouth(k, g), f) * 0.035 * Math.sin(f * 0.55), sway: Math.sin(f * 0.045 + SEED[k] * 1.7) * 1.6,
   }} />
 ));
 const ocu = (k: OrganK, d = 1.9, dx = -0.25): Cam => { const [x, y, z] = ROW[k]; return { pos: [x + dx, y + 0.8, z + d], look: [x + dx, y + 0.6, z], fov: 38 }; };
@@ -102,7 +117,7 @@ const cX = (id: string, n: number) => W(id, n) - 2;
 export const SHOTS: Shot[] = [
   // cold open: day 3, head pounding, on the sofa
   S('cold', 0, coldEnd, 'flat', 3, true, [mcCU(MS, 2.3, 1.22), mcCU(MS, 1.85, 1.22)], (f) => <>
-    <PersonC who={MC} f={f} p={MS} pose={mcPose(f, 'pain', { sit: true, hand2head: true, propR: 'glass', armR: [22, -105] })} />
+    <PersonC who={MC} f={f} p={MS} pose={mcPose(f, 'pain', { sit: true, hh: 1, propR: 'glass', armR: [22, -105] })} />
     <FxC p={[MS[0], 0.76, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />
   </>),
   // day 1: the deal, drinks crossed out
@@ -117,12 +132,12 @@ export const SHOTS: Shot[] = [
     </>;
   }),
   // the crew hears: no coffee
-  S('crew1', k1End, c1End, 'gut', 1, false, [crewWide, push(crewWide, 0.06)], (f) => <>{crew(f, { mood: 'shock', moods: { brain: 'shock', pancreas: 'happy', tooth: 'happy' }, arms: { brain: 'head' } })}</>),
+  S('crew1', k1End, c1End, 'gut', 1, false, [crewWide, push(crewWide, 0.06)], (f) => <>{crew(f, { mood: 'shock', moods: { brain: 'shock', pancreas: 'happy', tooth: 'happy' }, arms2: { brain: 'head' }, armT: { brain: ramp(f, W('brain1', 1), 8) } })}</>),
   // day 3: roughest days, sofa
   S('sofa3', c1End, s3End, 'flat', 3, true, [mcCU(MS, 2.2, 1.22), mcMS(MS, 3.0, 1.1)], (f) => {
     const fogK = ease((f - W('d3head', 11)) / 12);
     return <>
-      <PersonC who={MC} f={f} p={MS} pose={mcPose(f, f > lr('d3head').a ? 'tired' : 'pain', { sit: true, hand2head: f < lr('d3head').a, headTilt: f > lr('d3head').a ? -8 : 0 })} />
+      <PersonC who={MC} f={f} p={MS} pose={mcPose(f, f > lr('d3head').a ? 'tired' : 'pain', { sit: true, hh: 1 - ramp(f, lr('d3head').a, 14), headTilt: -8 * ramp(f, lr('d3head').a, 18) })} />
       {f < lr('d3head').a + 40 && <FxC p={[MS[0], 0.76, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />}
       <FxC p={[MS[0] - 0.05, 1.78, MS[2] - 0.1]} h={0.42} px={[700, 320]} f={f} draw={(c) => fx.fog(c, f, fogK)} />
     </>;
@@ -147,13 +162,13 @@ export const SHOTS: Shot[] = [
     </>;
   }, { }),
   // pancreas: a day off
-  S('pancCU', k7End, pcEnd, 'gut', 7, false, [ocu('pancreas', 2.3, -0.4), ocu('pancreas', 1.9, -0.4)], (f) => <>{crew(f, { only: ['pancreas', 'kidneys'], moods: { pancreas: 'happy', kidneys: 'happy' }, arms: { pancreas: f > W('panc', 9) ? 'up' : 'hips' } })}</>),
+  S('pancCU', k7End, pcEnd, 'gut', 7, false, [ocu('pancreas', 2.3, -0.4), ocu('pancreas', 1.9, -0.4)], (f) => <>{crew(f, { only: ['pancreas', 'kidneys'], moods: { pancreas: 'happy', kidneys: 'happy' }, arms: { pancreas: 'hips' }, arms2: { pancreas: 'up' }, armT: { pancreas: ramp(f, W('panc', 9), 9) } })}</>),
   // teeth: germs and acid, then relief
   S('toothCU', pcEnd, thEnd, 'gut', 7, false, [ocu('tooth', 2.3, 0.2), ocu('tooth', 1.8, 0.2)], (f) => {
     const relief = f >= lr('tooth').a - 4; const g = [W('d7teeth', 10), W('d7teeth', 12), W('d7teeth', 14)].map((w) => pop(f, w));
     const tp = ROW.tooth;
     return <>
-      {crew(f, { only: ['tooth', 'stomach'], moods: { tooth: relief ? 'happy' : 'worried', stomach: relief ? 'happy' : 'worried' }, arms: { tooth: relief ? 'up' : 'head' } })}
+      {crew(f, { only: ['tooth', 'stomach'], moods: { tooth: relief ? 'happy' : 'worried', stomach: relief ? 'happy' : 'worried' }, arms: { tooth: 'head' }, arms2: { tooth: 'up' }, armT: { tooth: ramp(f, lr('tooth').a - 4, 9) } })}
       {!relief && g.map((k, i) => k > 0 && <FxC key={i} p={[tp[0] + [-0.55, 0.5, 0.15][i], [0.35, 0.55, 1.05][i], tp[2] + 0.25]} h={0.36 * k} px={[300, 300]} f={f} draw={(c) => fx.germ(c, f + i * 20, ['#9be15d', '#b07cff', '#6fd3ff'][i])} />)}
       {!relief && f > W('d7teeth', 19) && <FxC p={[tp[0] - 0.05, 0.25, tp[2] + 0.3]} h={0.4} px={[300, 300]} f={f} draw={(c) => fx.acid(c, f)} />}
       {relief && <FxC p={[tp[0], 0.25, tp[2] - 0.05]} h={1.0} px={[300, 300]} f={f} draw={(c) => fx.sparkle(c, f)} />}
@@ -198,7 +213,7 @@ export const SHOTS: Shot[] = [
     const st = [W('d21stone', 13), W('d21stone', 27), W('d21stone', 30)].map((w) => pop(f, w)); const kd = lr('kidneys'); const five = f >= W('kidneys', 4);
     const kp = ROW.kidneys;
     return <>
-      {crew(f, { only: ['kidneys', 'bladder'], moods: { kidneys: f >= kd.a - 6 ? 'happy' : 'worried', bladder: f >= kd.a ? 'happy' : 'neutral' }, arms: { kidneys: five ? 'five' : 'down', bladder: five ? 'up' : 'down' }, at: { bladder: [kp[0] - 0.95, 0, kp[2]] }, level: 0.7 })}
+      {crew(f, { only: ['kidneys', 'bladder'], moods: { kidneys: f >= kd.a - 6 ? 'happy' : 'worried', bladder: f >= kd.a ? 'happy' : 'neutral' }, arms2: { kidneys: 'five', bladder: 'up' }, armT: { kidneys: ramp(f, W('kidneys', 4) - 4, 8), bladder: ramp(f, W('kidneys', 4) - 4, 8) }, at: { bladder: [kp[0] - 0.95, 0, kp[2]] }, level: 0.7 })}
       {f < kd.a - 4 && <FxC p={[kp[0] + 0.62, 0.05, kp[2] + 0.2]} h={0.32} px={[300, 200]} f={f} draw={(c) => fx.stones(c, st)} />}
       {five && <FxC p={[kp[0] - 0.48, 0.95, kp[2] + 0.05]} h={0.6} px={[300, 300]} f={f} draw={(c) => fx.sparkle(c, f)} />}
     </>;

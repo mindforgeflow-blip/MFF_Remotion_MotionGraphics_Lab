@@ -36,7 +36,7 @@ export const beanPath = (cx: number, cy: number, w: number, h: number) => (c: Ct
 };
 
 // ---------- faces ----------
-export const face = (c: Ctx, cx: number, cy: number, W: number, f: Face, opts: { blush?: boolean; ink?: string } = {}) => {
+export const face = (c: Ctx, cx: number, cy: number, W: number, f: Face, opts: { blush?: boolean; ink?: string; shine?: boolean } = {}) => {
   const k = W / 300, ink = opts.ink ?? INK, ex = 0.13 * W, lk = (f.look ?? 0) * 8 * k;
   const m = f.mood;
   // eyes
@@ -53,7 +53,7 @@ export const face = (c: Ctx, cx: number, cy: number, W: number, f: Face, opts: {
     } else {
       const big = m === 'shock' ? 1.35 : 1;
       c.save(); c.fillStyle = ink; c.beginPath(); c.ellipse(x, y, 10.5 * k * big, 15 * k * big, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#fff'; c.beginPath(); c.arc(x - 3 * k, y - 6 * k * big, 3.6 * k * big, 0, Math.PI * 2); c.fill(); c.restore();
+      if (opts.shine !== false) { c.fillStyle = '#fff'; c.beginPath(); c.arc(x - 3 * k, y - 6 * k * big, 3.6 * k * big, 0, Math.PI * 2); c.fill(); } c.restore();
     }
     // brows
     const by = y - 34 * k;
@@ -129,86 +129,100 @@ export type Pose = {
   face: Face;
   armL?: [number, number]; armR?: [number, number]; // shoulder angle, elbow bend (deg, 0 = down, + = outward)
   propL?: Prop; propR?: Prop; propFill?: number;
-  sit?: boolean; step?: number; lean?: number; headTilt?: number; hand2head?: boolean; bob?: number;
+  sit?: boolean; step?: number; lean?: number; headTilt?: number; hh?: number; bob?: number; breathe?: number; nod?: number;
 };
 
 const limb = (c: Ctx, a: P, ang1: number, ang2: number, l1: number, l2: number, side: number, w: number, col: string): P => {
   const r1 = (ang1 * Math.PI) / 180, r2 = ((ang1 + ang2) * Math.PI) / 180;
   const e: P = [a[0] + side * Math.sin(r1) * l1, a[1] + Math.cos(r1) * l1];
   const h: P = [e[0] + side * Math.sin(r2) * l2, e[1] + Math.cos(r2) * l2];
-  ln(c, [a, e, h], w + 8, INK); ln(c, [a, e, h], w, col); return h;
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo(e[0], e[1], h[0], h[1]);
+  c.strokeStyle = INK; c.lineWidth = w + 10; c.stroke(); c.strokeStyle = col; c.lineWidth = w; c.stroke(); c.restore();
+  return h;
 };
 const lin = (c: Ctx, y0: number, y1: number, a: string, b: string) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
 const rad = (c: Ctx, x: number, y: number, r: number, a: string, b: string) => { const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.15); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
 const mix = (h: string, k: number) => { const n = parseInt(h.slice(1), 16); const f = (v: number) => Math.round(Math.max(0, Math.min(255, k > 0 ? v + (255 - v) * k : v * (1 + k)))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+const G = (g: CanvasGradient) => g as unknown as string;
 
+// Proportions follow the reference MC: round head on a tall capsule body (no neck),
+// helmet hair with a crown of tall narrow spikes, thin arms hugging the body, long stick legs.
 export const drawPerson = (c: Ctx, who: Person, p: Pose) => {
   c.save();
-  const bob = p.bob ?? 0, sit = !!p.sit;
+  const bob = p.bob ?? 0, sit = !!p.sit, br = p.breathe ?? 0;
   c.translate(300, 975); c.rotate(((p.lean ?? 0) * Math.PI) / 180); c.translate(-300, -975 + bob);
-  // layout: standing body 300..650, legs to 955. seated: whole body sits lower, legs splay forward
-  const top = sit ? 470 : 360, bot = sit ? 800 : 665;
-  const hr = 150, hx = 300, hy = top - 112;
-  const bw0 = 90, bw1 = who.dress ? 150 : 118; // half widths top / bottom
+  const hr = 132, hx = 300;
+  const legLen = sit ? 0 : 300;
+  const bot = sit ? 840 : 975 - legLen, bodyH = 345 * (1 + br * 0.012);
+  const top = bot - bodyH;
+  const hy = top - hr + 70 + (p.nod ?? 0) * 6;
+  const bw = who.dress ? 134 : 108; // half width
   // legs
   const st = p.step ?? 0;
   for (const s of [-1, 1]) {
     if (sit) {
-      const hip: P = [300 + s * 50, bot - 30], ft: P = [300 + s * 150, 905];
-      ln(c, [hip, ft], 16, INK); ln(c, [hip, ft], 9, who.legs);
-      shape(c, ell(ft[0] + s * 14, ft[1] + 8, 40, 17, s * 0.5), who.shoe, 6);
+      const hip: P = [300 + s * 46, bot - 22], ft: P = [300 + s * 150, 905];
+      ln(c, [hip, ft], 20, INK); ln(c, [hip, ft], 10, who.legs);
+      shape(c, ell(ft[0] + s * 12, ft[1] + 6, 42, 16, s * 0.45), who.shoe, 8);
     } else {
-      const sw = Math.sin(st * Math.PI * 2) * s * 16;
-      const hip: P = [300 + s * 48, bot - 20], ft: P = [300 + s * 56 + sw, 945];
-      ln(c, [hip, ft], 16, INK); ln(c, [hip, ft], 9, who.legs);
-      shape(c, ell(ft[0] + s * 16, 950, 40, 17), who.shoe, 6);
+      const sw = Math.sin(st * Math.PI * 2) * s * 18;
+      const hip: P = [300 + s * 40, bot - 18], ft: P = [300 + s * 44 + sw, 948];
+      ln(c, [hip, ft], 20, INK); ln(c, [hip, ft], 10, who.legs);
+      shape(c, ell(ft[0] + s * 14, 952, 40, 15), who.shoe, 8);
     }
   }
-  // arms behind? no: draw back parts of arms after body for a clean read. body first
+  // capsule body: nearly straight sides, full rounded bottom, slight belly
   const body = (c: Ctx) => {
-    c.moveTo(hx - bw0, top + 40);
-    c.bezierCurveTo(hx - bw0, top - 10, hx + bw0, top - 10, hx + bw0, top + 40);
-    c.bezierCurveTo(hx + bw1 + 6, top + (bot - top) * 0.55, hx + bw1, bot - 10, hx, bot);
-    c.bezierCurveTo(hx - bw1, bot - 10, hx - bw1 - 6, top + (bot - top) * 0.55, hx - bw0, top + 40);
+    const w0 = bw * 0.86, w1 = bw;
+    c.moveTo(hx - w0, top + 70);
+    c.bezierCurveTo(hx - w0, top - 10, hx + w0, top - 10, hx + w0, top + 70);
+    c.bezierCurveTo(hx + w1 + 4, top + bodyH * 0.5, hx + w1 + 2, bot - bodyH * 0.18, hx + w1 * 0.55, bot - 14);
+    c.quadraticCurveTo(hx, bot + 10, hx - w1 * 0.55, bot - 14);
+    c.bezierCurveTo(hx - w1 - 2, bot - bodyH * 0.18, hx - w1 - 4, top + bodyH * 0.5, hx - w0, top + 70);
   };
-  shape(c, body, lin(c, top, bot, mix(who.top, 0.08), who.topDark) as unknown as string, 10);
-  // side shading
-  c.save(); c.beginPath(); body(c); c.clip(); c.globalAlpha = 0.25; c.fillStyle = who.topDark;
-  c.beginPath(); c.ellipse(hx + bw1 * 0.95, (top + bot) / 2 + 30, 50, (bot - top) * 0.6, 0, 0, 7); c.fill(); c.restore();
-  if (!who.dress) for (let i = 0; i < 4; i++) { const y = top + 60 + i * ((bot - top - 120) / 3); shape(c, ell(hx - 6, y, 10, 10), who.top, 4); }
-  // arms
-  const aL = p.armL ?? [10, 4], aR = p.armR ?? [10, 4];
-  const shL: P = [hx - bw0 + 8, top + 50], shR: P = [hx + bw0 - 8, top + 50];
-  const handL = limb(c, shL, p.hand2head ? 160 : aL[0], p.hand2head ? 30 : aL[1], 150, 140, -1, 15, who.sleeve);
-  const handR = limb(c, shR, aR[0], aR[1], 150, 140, 1, 15, who.sleeve);
-  // head
+  shape(c, body, G(lin(c, top, bot, mix(who.top, 0.1), who.topDark)), 15);
+  c.save(); c.beginPath(); body(c); c.clip(); c.globalAlpha = 0.3; c.fillStyle = who.topDark;
+  c.beginPath(); c.ellipse(hx + bw * 0.95, (top + bot) / 2 + 20, 46, bodyH * 0.62, 0, 0, 7); c.fill();
+  c.globalAlpha = 0.18; c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(hx - bw * 0.55, top + bodyH * 0.38, 18, bodyH * 0.25, 0, 0, 7); c.fill(); c.restore();
+  if (!who.dress) for (let i = 0; i < 4; i++) { const y = top + 95 + i * ((bodyH - 150) / 3); c.save(); c.strokeStyle = mix(who.topDark, -0.2); c.lineWidth = 4; c.beginPath(); c.arc(hx + 4, y, 8, 0, 7); c.stroke(); c.restore(); }
+  // arms: thin, hugging the body; hh blends toward a hand-on-head pose
+  const hh = p.hh ?? 0;
+  const aL = p.armL ?? [8, 4], aR = p.armR ?? [8, 4];
+  const lerp = (a: number, b: number) => a + (b - a) * hh;
+  const shL: P = [hx - bw * 0.8, top + 62], shR: P = [hx + bw * 0.8, top + 62];
+  const handL = limb(c, shL, lerp(aL[0], 168), lerp(aL[1], 26), 150, 145, -1, 10, who.sleeve);
+  const handR = limb(c, shR, aR[0], aR[1], 150, 145, 1, 10, who.sleeve);
+  // head (drawn over the body top)
   c.save(); c.translate(hx, hy + hr); c.rotate(((p.headTilt ?? 0) * Math.PI) / 180); c.translate(-hx, -hy - hr);
-  if (who.hair === 'bun') shape(c, ell(hx, hy - hr - 18, 56, 46), rad(c, hx, hy - hr - 18, 56, mix(who.hairCol, 0.2), who.hairCol) as unknown as string, 10);
-  shape(c, ell(hx, hy, hr, hr), rad(c, hx, hy, hr, mix(who.skin, 0.12), mix(who.skin, -0.12)) as unknown as string, 11);
-  // helmet hair: covers the top of the head, flat brow line
-  const brow = hy - 12;
-  const helmet = (c: Ctx) => {
-    c.moveTo(hx - hr - 4, brow + 4); c.bezierCurveTo(hx - hr - 6, hy - hr * 1.3, hx + hr + 6, hy - hr * 1.3, hx + hr + 4, brow + 4);
-    c.bezierCurveTo(hx + hr * 0.5, brow - 14, hx - hr * 0.5, brow - 14, hx - hr - 4, brow + 4);
-  };
+  if (who.hair === 'bun') shape(c, ell(hx, hy - hr - 14, 58, 46), G(rad(c, hx, hy - hr - 14, 58, mix(who.hairCol, 0.2), who.hairCol)), 10);
+  shape(c, ell(hx, hy, hr, hr), G(rad(c, hx, hy, hr, mix(who.skin, 0.1), mix(who.skin, -0.1))), 15);
+  const brow = hy - 8;
   if (who.hair === 'spiky') {
+    // crown of tall narrow spikes rising from the top of the helmet
     shape(c, (c) => {
-      const n = 7; c.moveTo(hx - hr * 0.92, hy - hr * 0.4);
-      for (let i = 0; i <= n; i++) {
-        const a0 = Math.PI * (1.13 + (i / n) * 0.74), r0 = hr * 0.98, r1 = hr * (1.5 + (i % 2) * 0.1);
-        const am = a0 + (Math.PI * 0.74) / n / 2;
-        c.lineTo(hx + Math.cos(a0) * r0, hy + Math.sin(a0) * r0);
-        if (i < n) c.lineTo(hx + Math.cos(am) * r1, hy + Math.sin(am) * r1);
+      const xs = [-0.86, -0.62, -0.36, -0.1, 0.16, 0.42, 0.66, 0.88];
+      const hs = [0.5, 0.66, 0.74, 0.8, 0.76, 0.7, 0.6, 0.46];
+      const base = (x: number) => hy - Math.sqrt(Math.max(0, 1 - x * x)) * hr * 0.98;
+      c.moveTo(hx + xs[0] * hr - 6, base(xs[0]) + 30);
+      for (let i = 0; i < xs.length; i++) {
+        const x0 = xs[i] * hr, lean = xs[i] * 0.22;
+        c.lineTo(hx + x0 - 16, base(xs[i]) + 6);
+        c.lineTo(hx + x0 + lean * hr * 0.5, base(xs[i]) - hs[i] * hr * 0.62);
+        c.lineTo(hx + x0 + 16, base(xs[i]) + 6);
       }
-      c.lineTo(hx + hr * 0.92, hy - hr * 0.4);
-    }, who.hairCol, 9);
+      c.lineTo(hx + xs[xs.length - 1] * hr + 6, base(xs[xs.length - 1]) + 30);
+    }, who.hairCol, 13);
   }
-  shape(c, helmet, who.hairCol, 10);
-  ln(c, [[hx - 84, brow - 40], [hx - 24, brow - 60]], 7, mix(who.hairCol, 0.25));
-  ln(c, [[hx + 34, brow - 60], [hx + 90, brow - 36]], 7, mix(who.hairCol, 0.25));
-  face(c, hx, hy + 52, 300, p.face);
+  const helmet = (c: Ctx) => {
+    c.moveTo(hx - hr - 3, brow + 10); c.bezierCurveTo(hx - hr - 6, hy - hr * 1.32, hx + hr + 6, hy - hr * 1.32, hx + hr + 3, brow + 10);
+    c.bezierCurveTo(hx + hr * 0.45, brow - 6, hx - hr * 0.45, brow - 6, hx - hr - 3, brow + 10);
+  };
+  shape(c, helmet, who.hairCol, 13);
+  c.save(); c.strokeStyle = mix(who.hairCol, 0.22); c.lineWidth = 6; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(hx - 80, brow - 30); c.quadraticCurveTo(hx - 50, brow - 52, hx - 18, brow - 50); c.stroke();
+  c.beginPath(); c.moveTo(hx + 26, brow - 52); c.quadraticCurveTo(hx + 60, brow - 54, hx + 88, brow - 28); c.stroke(); c.restore();
+  face(c, hx, hy + 46, 380, p.face, { shine: false });
   c.restore();
-  // props + hands on top
   if (p.propL && p.propL !== 'none') drawProp(c, p.propL, [handL[0] + 18, handL[1] - 34], 1, p.propFill ?? 1);
   if (p.propR && p.propR !== 'none') drawProp(c, p.propR, [handR[0] - 18, handR[1] - 34], 1, p.propFill ?? 1);
   dot(c, handL, 19); dot(c, handR, 19);

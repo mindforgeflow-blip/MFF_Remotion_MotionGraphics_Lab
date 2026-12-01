@@ -3,7 +3,8 @@
 import { Ctx, P, INK, ln, dot, face, Face } from './toon';
 
 export type OrganK = 'brain' | 'heart' | 'stomach' | 'liver' | 'kidneys' | 'bladder' | 'tooth' | 'intestines' | 'pancreas';
-export type OrganPose = { face: Face; wave?: number; step?: number; arms?: 'down' | 'up' | 'hips' | 'wave' | 'five' | 'head' | 'hold'; level?: number; droop?: number };
+export type ArmMode = 'down' | 'up' | 'hips' | 'wave' | 'five' | 'head' | 'hold';
+export type OrganPose = { face: Face; wave?: number; step?: number; arms?: ArmMode; arms2?: ArmMode; armT?: number; level?: number; droop?: number; sq?: number; sway?: number };
 
 const LW = 9; // limb width
 const limbs = (c: Ctx, arms: [P, P], legs: [P, P], p: OrganPose) => {
@@ -14,16 +15,21 @@ const limbs = (c: Ctx, arms: [P, P], legs: [P, P], p: OrganPose) => {
     ln(c, [[x, y], [x + sw, 752]], LW);
     c.save(); c.fillStyle = INK; c.beginPath(); c.ellipse(x + sw + s * 6, 758, 28, 15, 0, 0, 7); c.fill(); c.restore();
   }
-  const mode = p.arms ?? 'down', wv = Math.sin((p.wave ?? 0) * Math.PI * 2);
+  const wv = Math.sin((p.wave ?? 0) * Math.PI * 2);
+  const tgt = (mode: ArmMode, s: number, x: number, y: number): [P, P] => {
+    if (mode === 'up' || ((mode === 'wave' || mode === 'five') && s === 1)) return [[x + s * 55, y - 50], [x + s * (64 + wv * 12), y - 125]];
+    if (mode === 'hips') return [[x + s * 64, y + 34], [x + s * 16, y + 70]];
+    if (mode === 'head') return [[x + s * 66, y - 36], [x + s * 22, y - 105]];
+    if (mode === 'hold' && s === 1) return [[x + s * 30, y + 70], [x - s * 40, y + 90]];
+    return [[x + s * 48, y + 60], [x + s * 58, y + 128 + wv * 4]];
+  };
+  const t = p.armT ?? 1, A = p.arms ?? 'down', B = p.arms2 ?? A;
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1, [x, y] = arms[i];
-    let e: P, h: P;
-    if (mode === 'up' || ((mode === 'wave' || mode === 'five') && s === 1)) { e = [x + s * 55, y - 50]; h = [x + s * (64 + wv * 12), y - 125]; }
-    else if (mode === 'hips') { e = [x + s * 64, y + 34]; h = [x + s * 16, y + 70]; }
-    else if (mode === 'head') { e = [x + s * 66, y - 36]; h = [x + s * 22, y - 105]; }
-    else if (mode === 'hold' && s === 1) { e = [x + s * 30, y + 70]; h = [x - s * 40, y + 90]; }
-    else { e = [x + s * 48, y + 60]; h = [x + s * 58, y + 128 + wv * 4]; }
-    ln(c, [[x, y], e, h], LW); dot(c, h, 15);
+    const [e0, h0] = tgt(A, s, x, y), [e1, h1] = tgt(B, s, x, y);
+    const e: P = [e0[0] + (e1[0] - e0[0]) * t, e0[1] + (e1[1] - e0[1]) * t], h: P = [h0[0] + (h1[0] - h0[0]) * t, h0[1] + (h1[1] - h0[1]) * t];
+    c.save(); c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(e[0], e[1], h[0], h[1]); c.strokeStyle = INK; c.lineWidth = LW; c.stroke(); c.restore();
+    dot(c, h, 15);
   }
 };
 const mix = (h: string, k: number) => { const n = parseInt(h.slice(1), 16); const f = (v: number) => Math.round(Math.max(0, Math.min(255, k > 0 ? v + (255 - v) * k : v * (1 + k)))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
@@ -40,6 +46,7 @@ const fc = (c: Ctx, x: number, y: number, W: number, p: OrganPose) => face(c, x,
 
 export const drawOrgan = (c: Ctx, k: OrganK, p: OrganPose) => {
   c.save();
+  { const q = p.sq ?? 0; c.translate(300, 770); c.rotate(((p.sway ?? 0) * Math.PI) / 180); c.scale(1 - q * 0.6, 1 + q); c.translate(-300, -770); }
   const d = p.droop ?? 0;
   if (k === 'brain') {
     limbs(c, [[175, 420], [425, 420]], [[255, 560], [345, 560]], p);

@@ -10,7 +10,7 @@ export const Sheet: React.FC = () => {
     c.fillStyle = '#7d5a7a'; c.fillRect(0, 0, 3000, 1600);
     const moods: Mood[] = ['neutral', 'happy', 'pain', 'tired'];
     const draw = (x: number, y: number, s: number, f: (c: CanvasRenderingContext2D) => void) => { c.save(); c.translate(x, y); c.scale(s, s); f(c); c.restore(); };
-    moods.forEach((m, i) => draw(i * 300, 0, 0.5, (c) => drawPerson(c, MC, { face: { mood: m, talk: i % 2 ? 2 : 0, blink: false }, propR: (['bottle', 'can', 'mug', 'glass'] as const)[i], armR: [16, -100], hand2head: m === 'pain' })));
+    moods.forEach((m, i) => draw(i * 300, 0, 0.5, (c) => drawPerson(c, MC, { face: { mood: m, talk: i % 2 ? 2 : 0, blink: false }, propR: (['bottle', 'can', 'mug', 'glass'] as const)[i], armR: [16, -100], hh: m === 'pain' ? 1 : 0 })));
     draw(1200, 0, 0.5, (c) => drawPerson(c, MC, { face: { mood: 'shock', talk: 0, blink: false }, sit: true, propL: 'beans', armL: [20, -70] }));
     draw(1500, 0, 0.5, (c) => drawPerson(c, FRIEND, { face: { mood: 'smug', talk: 2, blink: false }, armR: [30, -40] }));
     draw(1800, 0, 0.5, (c) => drawPerson(c, FRIEND, { face: { mood: 'happy', talk: 0, blink: false }, sit: true }));
