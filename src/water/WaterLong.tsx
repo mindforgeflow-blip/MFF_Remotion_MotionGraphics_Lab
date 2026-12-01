@@ -2,6 +2,7 @@ import React from 'react';
 import { AbsoluteFill, useCurrentFrame } from 'remotion';
 import { ThreeCanvas } from '@remotion/three';
 import { useThree } from '@react-three/fiber';
+import { Post } from '../engine/post';
 import * as THREE from 'three';
 import { Flat, Kitchen, Gut } from './sets';
 import { SHOTS, shotAt, dayAt, RIPS, REW_A, REW_B, KICKS, CARDS, Cam, Shot } from './shots';
@@ -18,6 +19,7 @@ const camAt = (s: Shot, f: number): Cam => {
   return c;
 };
 
+const dist = (c: Cam) => Math.hypot(c.pos[0] - c.look[0], c.pos[1] - c.look[1], c.pos[2] - c.look[2]);
 const Rig: React.FC<{ cam: Cam }> = ({ cam }) => {
   const { camera, scene } = useThree();
   const pc = camera as THREE.PerspectiveCamera;
@@ -27,57 +29,58 @@ const Rig: React.FC<{ cam: Cam }> = ({ cam }) => {
 };
 
 const LIGHT = {
-  flat: { amb: '#fff1e0', ambI: 1.35, dir: '#fff4e6', dirI: 1.7, dirP: [-3, 6, 4] as [number, number, number], bg: '#9fc5d9' },
-  kitchen: { amb: '#fff6e3', ambI: 1.4, dir: '#fff8ec', dirI: 1.6, dirP: [3, 6, 5] as [number, number, number], bg: '#f7e3a5' },
-  gut: { amb: '#ffd9e0', ambI: 1.45, dir: '#ffe6ea', dirI: 1.3, dirP: [60, 6, 5] as [number, number, number], bg: '#d96a80' },
+  flat: { amb: '#ffe9d6', ambI: 1.25, dir: '#fff0dc', dirI: 1.5, dirP: [-3, 6, 5] as [number, number, number], bg: '#4f8a91' },
+  kitchen: { amb: '#fff3dc', ambI: 1.3, dir: '#fff6e6', dirI: 1.4, dirP: [27, 6, 5] as [number, number, number], bg: '#e7c873' },
+  gut: { amb: '#ffdbe6', ambI: 1.35, dir: '#ffe6ee', dirI: 1.2, dirP: [57, 6, 5] as [number, number, number], bg: '#9a5a86' },
 };
 
 const World: React.FC<{ s: Shot; f: number }> = ({ s, f }) => {
-  const L0 = LIGHT[s.set];
+  const L0 = LIGHT[s.set]; const cam = camAt(s, f);
   return <>
-    <Rig cam={camAt(s, f)} />
+    <Rig cam={cam} />
     <ambientLight color={L0.amb} intensity={L0.ambI} />
     <directionalLight color={L0.dir} intensity={L0.dirI} position={L0.dirP} />
     {s.set === 'flat' && <Flat />}
     {s.set === 'kitchen' && <Kitchen />}
     {s.set === 'gut' && <Gut />}
     {s.render(f)}
+    <Post focus={dist(cam)} cInf={s.cInf ?? (dist(cam) < 2.7 ? 14 : dist(cam) < 3.8 ? 10 : 6)} />
   </>;
 };
 
 // ---------- overlays ----------
 const LEVELS: Record<number, [number, number, number]> = { 1: [0.5, 0.85, 0.6], 3: [0.6, 0.5, 0.22], 7: [0.75, 0.32, 0.6], 10: [0.8, 0.25, 0.72], 14: [0.85, 0.2, 0.8], 21: [0.9, 0.14, 0.86], 30: [0.95, 0.08, 0.95] };
-const Meter: React.FC<{ icon: string; v: number; col: string }> = ({ icon, v, col }) => (
-  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
-    <div style={{ width: 34, fontSize: 26, textAlign: 'center' }}>{icon}</div>
-    <div style={{ width: 170, height: 18, borderRadius: 9, background: 'rgba(255,255,255,.85)', border: '4px solid #241726', overflow: 'hidden' }}>
-      <div style={{ width: `${v * 100}%`, height: '100%', background: col }} />
+const Meter: React.FC<{ label: string; v: number; col: string }> = ({ label, v, col }) => (
+  <div style={{ display: 'flex', alignItems: 'center', marginTop: 14 }}>
+    <div style={{ width: 135, fontSize: 25, fontWeight: 800, color: '#fff' }}>{label}</div>
+    <div style={{ width: 190, height: 20, borderRadius: 10, background: '#3a2e44', border: '2px solid #2a2032', overflow: 'hidden' }}>
+      <div style={{ width: `${v * 100}%`, height: '100%', borderRadius: 10, background: col }} />
     </div>
   </div>
 );
 const Hud: React.FC<{ f: number }> = ({ f }) => {
-  const d = dayAt(f); const r = RIPS.find(([, n]) => n === d); const prev = RIPS[Math.max(0, RIPS.findIndex(([, n]) => n === d) - 1)];
+  const d = dayAt(f); const i = RIPS.findIndex(([, n]) => n === d); const r = RIPS[i];
   const t = ease(((f - (r ? r[0] : 0)) - 14) / 24);
-  const a = LEVELS[prev && r && r[0] !== prev[0] ? prev[1] : d] ?? LEVELS[d], b = LEVELS[d];
-  const v = a.map((x, i) => lerp(x, b[i], d === 3 && f < REW_B ? 1 : t));
+  const a = i > 0 ? LEVELS[RIPS[i - 1][1]] : LEVELS[d], b = LEVELS[d];
+  const v = a.map((x, k) => lerp(x, b[k], f < REW_B ? 1 : t));
   return (
-    <div style={{ position: 'absolute', left: 48, top: 40, fontFamily: FONT }}>
-      <div style={{ display: 'inline-block', background: '#241726', color: '#fff', fontWeight: 900, fontSize: 40, padding: '6px 22px', borderRadius: 16, letterSpacing: 1 }}>DAY {d}</div>
-      <Meter icon="💧" v={v[0]} col="#4fb3f6" />
-      <Meter icon="🍬" v={v[1]} col="#ff6b8b" />
-      <Meter icon="⚡" v={v[2]} col="#ffd23f" />
+    <div style={{ position: 'absolute', left: 40, top: 36, width: 380, padding: '22px 26px 24px', background: 'rgba(36,28,44,.88)', border: '4px solid #1c1424', borderRadius: 22, fontFamily: FONT }}>
+      <div style={{ fontWeight: 900, fontSize: 40, color: '#ffd23f', lineHeight: 1 }}>DAY {d}</div>
+      <Meter label="WATER" v={v[0]} col="#5bb8f0" />
+      <Meter label="SUGAR" v={v[1]} col="#ff8a5b" />
+      <Meter label="ENERGY" v={v[2]} col="#8fd14f" />
     </div>
   );
 };
+const TXT: React.CSSProperties = { fontFamily: FONT, fontWeight: 900, color: '#fff', WebkitTextStroke: '10px #1c0b1f', paintOrder: 'stroke fill', textShadow: '0 6px 0 rgba(28,11,31,.55)', letterSpacing: 1, textAlign: 'center', lineHeight: 1.05 };
 const NumCard: React.FC<{ f: number; low?: boolean }> = ({ f, low }) => {
   const c = CARDS.find((c) => f >= c.a && f < c.b); if (!c) return null;
   const k = pop(f, c.a), out = clamp((c.b - f) / 6);
+  const [first, ...rest] = c.text.split(' ');
   return (
-    <div style={{ position: 'absolute', left: low ? 640 : 70, top: low ? 860 : 330, transform: `scale(${k * out}) rotate(-3deg)`, transformOrigin: low ? 'center' : 'left center', fontFamily: FONT }}>
-      <div style={{ background: c.col, color: '#fff', border: '7px solid #241726', borderRadius: 26, padding: '14px 34px', boxShadow: '8px 10px 0 #241726' }}>
-        <div style={{ fontWeight: 900, fontSize: 84, lineHeight: 1, WebkitTextStroke: '3px #241726' }}>{c.text}</div>
-        {c.sub && <div style={{ fontWeight: 800, fontSize: 36, marginTop: 6 }}>{c.sub}</div>}
-      </div>
+    <div style={{ position: 'absolute', left: low ? 460 : 90, top: low ? 50 : 360, width: low ? 1000 : 820, transform: `scale(${k * out})`, transformOrigin: 'center', ...TXT }}>
+      <div style={{ fontSize: 104 }}><span style={{ color: c.col }}>{first}</span> {rest.join(' ')}</div>
+      {c.sub && <div style={{ fontSize: 52, marginTop: 8 }}>{c.sub}</div>}
     </div>
   );
 };
@@ -103,14 +106,14 @@ const Myth: React.FC<{ f: number }> = ({ f }) => {
   if (f < q0 || f > end) return null;
   const qk = pop(f, q0), mk = pop(f, m0, 6);
   return <>
-    {f < m0 && <div style={{ position: 'absolute', left: 560, top: 50, transform: `scale(${qk})`, transformOrigin: 'center', fontFamily: FONT, background: '#fff', border: '7px solid #241726', borderRadius: 26, padding: '16px 34px', boxShadow: '8px 10px 0 #241726', fontWeight: 900, fontSize: 70, color: '#241726' }}>8 GLASSES A DAY?</div>}
-    {f >= m0 && <div style={{ position: 'absolute', left: 700, top: 50, transform: `scale(${(2.2 - 1.2 * mk)}) rotate(-12deg)`, opacity: mk, transformOrigin: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 130, color: '#ff3b4f', border: '14px solid #ff3b4f', borderRadius: 24, padding: '0 34px', letterSpacing: 8 }}>MYTH</div>}
+    {f < m0 + 60 && <div style={{ position: 'absolute', left: 460, top: 60, width: 1000, transform: `scale(${qk})`, ...TXT, fontSize: 84 }}><span style={{ color: '#ffd23f' }}>8</span> GLASSES A DAY?</div>}
+    {f >= m0 && <div style={{ position: 'absolute', left: 820, top: 170, transform: `scale(${(2.2 - 1.2 * mk)}) rotate(-10deg)`, opacity: mk, fontFamily: FONT, fontWeight: 900, fontSize: 88, color: '#e8202e', background: '#fff', border: '9px solid #e8202e', borderRadius: 16, padding: '0 26px', letterSpacing: 4, boxShadow: '0 6px 0 rgba(28,11,31,.4)' }}>MYTH</div>}
   </>;
 };
 const SplitUI: React.FC = () => <>
-  <div style={{ position: 'absolute', left: 955, top: 0, width: 10, height: 1080, background: '#241726' }} />
-  {[['SODA', 260, '#e03a3a'], ['JELLY BEANS', 1180, '#7b61ff']].map(([t, x, c]) => (
-    <div key={t as string} style={{ position: 'absolute', left: x as number, top: 50, fontFamily: FONT, fontWeight: 900, fontSize: 64, color: '#fff', background: c as string, border: '7px solid #241726', borderRadius: 22, padding: '6px 30px' }}>{t}</div>))}
+  <div style={{ position: 'absolute', left: 955, top: 0, width: 10, height: 1080, background: '#1c0b1f' }} />
+  {([['SODA', 0, '#ff6b5b'], ['JELLY BEANS', 960, '#b48cff']] as const).map(([t, x, c]) => (
+    <div key={t} style={{ position: 'absolute', left: x, top: 950, width: 960, ...TXT, fontSize: 78, color: c }}>{t}</div>))}
 </>;
 const Rewind: React.FC<{ f: number }> = ({ f }) => {
   const k = Math.sin(((f - REW_A) / (REW_B - REW_A)) * Math.PI);

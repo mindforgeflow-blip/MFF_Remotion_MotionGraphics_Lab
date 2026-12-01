@@ -2,7 +2,7 @@
 // faces, and hand props. Design canvas 600 x 1000, soles at y = 975.
 export type Ctx = CanvasRenderingContext2D;
 export type P = [number, number];
-export const INK = '#241726';
+export const INK = '#1c0b1f';
 
 export type Mood = 'neutral' | 'happy' | 'sad' | 'shock' | 'pain' | 'tired' | 'proud' | 'smug' | 'worried';
 export type Face = { mood: Mood; talk: number; blink: boolean; look?: number };
@@ -119,79 +119,98 @@ export const drawProp = (c: Ctx, p: Prop, at: P, s = 1, fill = 1) => {
   c.restore();
 };
 
-// ---------- a person ----------
-export type Hair = 'spiky' | 'pigtails';
-export type Person = { skin: string; hair: Hair; hairCol: string; top: string; topShade: string; legs: string; shoe: string };
-export const MC: Person = { skin: '#ffd9b8', hair: 'spiky', hairCol: '#1b1820', top: '#3fbf5a', topShade: '#2e9a45', legs: '#36507a', shoe: '#2a2230' };
-export const FRIEND: Person = { skin: '#c98a5e', hair: 'pigtails', hairCol: '#3a2218', top: '#ff8a3d', topShade: '#e06d22', legs: '#5a3f8a', shoe: '#2a2230' };
+// ---------- a person (bean body, round head, helmet hair) ----------
+export type Hair = 'spiky' | 'bun';
+export type Person = { skin: string; hair: Hair; hairCol: string; top: string; topDark: string; sleeve: string; legs: string; shoe: string; dress?: boolean };
+export const MC: Person = { skin: '#f4dfc8', hair: 'spiky', hairCol: '#140a18', top: '#22963f', topDark: '#0f5f27', sleeve: '#17652b', legs: '#1c1430', shoe: '#5a2e1a' };
+export const FRIEND: Person = { skin: '#c98a5e', hair: 'bun', hairCol: '#7a4320', top: '#2a9aa6', topDark: '#16636e', sleeve: '#1d7b86', legs: '#1c1430', shoe: '#1c1430', dress: true };
 
 export type Pose = {
   face: Face;
-  armL?: [number, number]; armR?: [number, number]; // shoulder angle, elbow angle (deg, 0 = straight down, + = outward)
+  armL?: [number, number]; armR?: [number, number]; // shoulder angle, elbow bend (deg, 0 = down, + = outward)
   propL?: Prop; propR?: Prop; propFill?: number;
   sit?: boolean; step?: number; lean?: number; headTilt?: number; hand2head?: boolean; bob?: number;
 };
 
-const limb = (c: Ctx, a: P, ang1: number, ang2: number, l1: number, l2: number, side: number, w: number): P => {
+const limb = (c: Ctx, a: P, ang1: number, ang2: number, l1: number, l2: number, side: number, w: number, col: string): P => {
   const r1 = (ang1 * Math.PI) / 180, r2 = ((ang1 + ang2) * Math.PI) / 180;
   const e: P = [a[0] + side * Math.sin(r1) * l1, a[1] + Math.cos(r1) * l1];
   const h: P = [e[0] + side * Math.sin(r2) * l2, e[1] + Math.cos(r2) * l2];
-  ln(c, [a, e, h], w); return h;
+  ln(c, [a, e, h], w + 8, INK); ln(c, [a, e, h], w, col); return h;
 };
+const lin = (c: Ctx, y0: number, y1: number, a: string, b: string) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+const rad = (c: Ctx, x: number, y: number, r: number, a: string, b: string) => { const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.15); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+const mix = (h: string, k: number) => { const n = parseInt(h.slice(1), 16); const f = (v: number) => Math.round(Math.max(0, Math.min(255, k > 0 ? v + (255 - v) * k : v * (1 + k)))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 
 export const drawPerson = (c: Ctx, who: Person, p: Pose) => {
   c.save();
   const bob = p.bob ?? 0, sit = !!p.sit;
   c.translate(300, 975); c.rotate(((p.lean ?? 0) * Math.PI) / 180); c.translate(-300, -975 + bob);
-  const hipY = sit ? 720 : 650, shY = hipY - 300, headCy = shY - 145;
-  const W = 300, H = 282;
+  // layout: standing body 300..650, legs to 955. seated: whole body sits lower, legs splay forward
+  const top = sit ? 470 : 360, bot = sit ? 800 : 665;
+  const hr = 150, hx = 300, hy = top - 112;
+  const bw0 = 90, bw1 = who.dress ? 150 : 118; // half widths top / bottom
   // legs
   const st = p.step ?? 0;
-  if (sit) {
-    // seated: knees come toward the camera, shins hidden by the seat
-    for (const s of [-1, 1]) {
-      ln(c, [[300 + s * 44, hipY - 10], [300 + s * 60, hipY + 60], [300 + s * 60, 955]], 34, INK);
-      ln(c, [[300 + s * 44, hipY - 10], [300 + s * 60, hipY + 60], [300 + s * 60, 955]], 22, who.legs);
-      shape(c, ell(300 + s * 62, hipY + 40, 46, 40), who.legs, 7);
-    }
-  } else {
-    for (const s of [-1, 1]) {
-      const sw = Math.sin(st * Math.PI * 2) * s * 14;
-      const hip: P = [300 + s * 40, hipY], knee: P = [300 + s * 44 + sw * 0.5, hipY + 160], foot: P = [300 + s * 48 + sw, 948];
-      ln(c, [hip, knee, foot], 34, INK); ln(c, [hip, knee, foot], 22, who.legs);
-      shape(c, ell(foot[0] + s * 12, 958, 36, 18), who.shoe, 6);
+  for (const s of [-1, 1]) {
+    if (sit) {
+      const hip: P = [300 + s * 50, bot - 30], ft: P = [300 + s * 150, 905];
+      ln(c, [hip, ft], 16, INK); ln(c, [hip, ft], 9, who.legs);
+      shape(c, ell(ft[0] + s * 14, ft[1] + 8, 40, 17, s * 0.5), who.shoe, 6);
+    } else {
+      const sw = Math.sin(st * Math.PI * 2) * s * 16;
+      const hip: P = [300 + s * 48, bot - 20], ft: P = [300 + s * 56 + sw, 945];
+      ln(c, [hip, ft], 16, INK); ln(c, [hip, ft], 9, who.legs);
+      shape(c, ell(ft[0] + s * 16, 950, 40, 17), who.shoe, 6);
     }
   }
-  // torso
-  shape(c, (c) => { c.moveTo(232, shY + 8); c.quadraticCurveTo(300, shY - 18, 368, shY + 8); c.lineTo(384, hipY + 18); c.quadraticCurveTo(300, hipY + 36, 216, hipY + 18); }, who.top, 7, who.topShade);
+  // arms behind? no: draw back parts of arms after body for a clean read. body first
+  const body = (c: Ctx) => {
+    c.moveTo(hx - bw0, top + 40);
+    c.bezierCurveTo(hx - bw0, top - 10, hx + bw0, top - 10, hx + bw0, top + 40);
+    c.bezierCurveTo(hx + bw1 + 6, top + (bot - top) * 0.55, hx + bw1, bot - 10, hx, bot);
+    c.bezierCurveTo(hx - bw1, bot - 10, hx - bw1 - 6, top + (bot - top) * 0.55, hx - bw0, top + 40);
+  };
+  shape(c, body, lin(c, top, bot, mix(who.top, 0.08), who.topDark) as unknown as string, 10);
+  // side shading
+  c.save(); c.beginPath(); body(c); c.clip(); c.globalAlpha = 0.25; c.fillStyle = who.topDark;
+  c.beginPath(); c.ellipse(hx + bw1 * 0.95, (top + bot) / 2 + 30, 50, (bot - top) * 0.6, 0, 0, 7); c.fill(); c.restore();
+  if (!who.dress) for (let i = 0; i < 4; i++) { const y = top + 60 + i * ((bot - top - 120) / 3); shape(c, ell(hx - 6, y, 10, 10), who.top, 4); }
   // arms
-  const aL = p.armL ?? [12, 6], aR = p.armR ?? [12, 6];
-  const handL = limb(c, [238, shY + 24], p.hand2head ? 150 : aL[0], p.hand2head ? 40 : aL[1], 135, 130, -1, 9);
-  const handR = limb(c, [362, shY + 24], aR[0], aR[1], 135, 130, 1, 9);
+  const aL = p.armL ?? [10, 4], aR = p.armR ?? [10, 4];
+  const shL: P = [hx - bw0 + 8, top + 50], shR: P = [hx + bw0 - 8, top + 50];
+  const handL = limb(c, shL, p.hand2head ? 160 : aL[0], p.hand2head ? 30 : aL[1], 150, 140, -1, 15, who.sleeve);
+  const handR = limb(c, shR, aR[0], aR[1], 150, 140, 1, 15, who.sleeve);
   // head
-  const hx = 300, hy = headCy;
-  c.save(); c.translate(hx, hy + 120); c.rotate(((p.headTilt ?? 0) * Math.PI) / 180); c.translate(-hx, -hy - 120);
-  ln(c, [[300, shY - 18], [300, hy + H / 2 - 10]], 30, INK); ln(c, [[300, shY - 18], [300, hy + H / 2 - 10]], 18, who.skin);
-  if (who.hair === 'pigtails') for (const s of [-1, 1]) { shape(c, ell(hx + s * 168, hy - 10, 46, 62, s * 0.5), who.hairCol, 7); shape(c, ell(hx + s * 140, hy - 30, 14, 10), '#ff4d8d', 4); }
-  shape(c, beanPath(hx, hy, W, H), who.skin, 8);
-  // ears
-  for (const s of [-1, 1]) shape(c, ell(hx + s * 150, hy + 12, 18, 26), who.skin, 6);
-  shape(c, beanPath(hx, hy, W, H), who.skin, 0);
+  c.save(); c.translate(hx, hy + hr); c.rotate(((p.headTilt ?? 0) * Math.PI) / 180); c.translate(-hx, -hy - hr);
+  if (who.hair === 'bun') shape(c, ell(hx, hy - hr - 18, 56, 46), rad(c, hx, hy - hr - 18, 56, mix(who.hairCol, 0.2), who.hairCol) as unknown as string, 10);
+  shape(c, ell(hx, hy, hr, hr), rad(c, hx, hy, hr, mix(who.skin, 0.12), mix(who.skin, -0.12)) as unknown as string, 11);
+  // helmet hair: covers the top of the head, flat brow line
+  const brow = hy - 12;
+  const helmet = (c: Ctx) => {
+    c.moveTo(hx - hr - 4, brow + 4); c.bezierCurveTo(hx - hr - 6, hy - hr * 1.3, hx + hr + 6, hy - hr * 1.3, hx + hr + 4, brow + 4);
+    c.bezierCurveTo(hx + hr * 0.5, brow - 14, hx - hr * 0.5, brow - 14, hx - hr - 4, brow + 4);
+  };
   if (who.hair === 'spiky') {
     shape(c, (c) => {
-      const pts: P[] = [[-152, 10], [-170, -60], [-130, -60], [-150, -130], [-92, -108], [-80, -176], [-30, -132], [0, -190], [34, -134], [86, -178], [96, -110], [150, -132], [132, -64], [172, -60], [152, 10],
-        [120, -40], [60, -70], [20, -46], [-30, -78], [-70, -44], [-120, -56]];
-      pts.forEach(([x, y], i) => (i ? c.lineTo(hx + x, hy + y) : c.moveTo(hx + x, hy + y)));
-    }, who.hairCol, 8);
-    ln(c, [[hx - 40, hy - 120], [hx - 20, hy - 96]], 5, '#4a4560'); ln(c, [[hx + 50, hy - 124], [hx + 66, hy - 100]], 5, '#4a4560');
-  } else {
-    shape(c, (c) => { c.moveTo(hx - 150, hy + 10); c.bezierCurveTo(hx - 160, hy - 160, hx + 160, hy - 160, hx + 150, hy + 10); c.quadraticCurveTo(hx + 90, hy - 70, hx + 10, hy - 76); c.quadraticCurveTo(hx - 80, hy - 50, hx - 150, hy + 10); }, who.hairCol, 8);
+      const n = 7; c.moveTo(hx - hr * 0.92, hy - hr * 0.4);
+      for (let i = 0; i <= n; i++) {
+        const a0 = Math.PI * (1.13 + (i / n) * 0.74), r0 = hr * 0.98, r1 = hr * (1.5 + (i % 2) * 0.1);
+        const am = a0 + (Math.PI * 0.74) / n / 2;
+        c.lineTo(hx + Math.cos(a0) * r0, hy + Math.sin(a0) * r0);
+        if (i < n) c.lineTo(hx + Math.cos(am) * r1, hy + Math.sin(am) * r1);
+      }
+      c.lineTo(hx + hr * 0.92, hy - hr * 0.4);
+    }, who.hairCol, 9);
   }
-  face(c, hx, hy + 22, W, p.face);
+  shape(c, helmet, who.hairCol, 10);
+  ln(c, [[hx - 84, brow - 40], [hx - 24, brow - 60]], 7, mix(who.hairCol, 0.25));
+  ln(c, [[hx + 34, brow - 60], [hx + 90, brow - 36]], 7, mix(who.hairCol, 0.25));
+  face(c, hx, hy + 52, 300, p.face);
   c.restore();
-  // hands + props on top
-  if (p.propL && p.propL !== 'none') drawProp(c, p.propL, [handL[0], handL[1] - 30], 1, p.propFill ?? 1);
-  if (p.propR && p.propR !== 'none') drawProp(c, p.propR, [handR[0], handR[1] - 30], 1, p.propFill ?? 1);
-  dot(c, handL, 17); dot(c, handR, 17);
+  // props + hands on top
+  if (p.propL && p.propL !== 'none') drawProp(c, p.propL, [handL[0] + 18, handL[1] - 34], 1, p.propFill ?? 1);
+  if (p.propR && p.propR !== 'none') drawProp(c, p.propR, [handR[0] - 18, handR[1] - 34], 1, p.propFill ?? 1);
+  dot(c, handL, 19); dot(c, handR, 19);
   c.restore();
 };

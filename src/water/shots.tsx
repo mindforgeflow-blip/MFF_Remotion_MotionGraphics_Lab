@@ -9,7 +9,7 @@ import * as fx from './fx';
 type V3 = [number, number, number];
 export type Cam = { pos: V3; look: V3; fov: number };
 export type SetK = 'flat' | 'kitchen' | 'gut';
-export type Shot = { id: string; a: number; b: number; set: SetK; day: number; hud: boolean; cams: [Cam, Cam]; dim?: number; split?: boolean; render: (f: number) => React.ReactNode };
+export type Shot = { cInf?: number; id: string; a: number; b: number; set: SetK; day: number; hud: boolean; cams: [Cam, Cam]; dim?: number; split?: boolean; render: (f: number) => React.ReactNode };
 
 const { ease, pop, clamp } = fx;
 export const blink = (f: number, seed: number) => (f + seed * 53) % (52 + ((seed * 29) % 37)) < 4;
@@ -17,7 +17,7 @@ const bob = (f: number, seed: number, amp = 5) => Math.sin(f * 0.09 + seed) * am
 
 // ---------- characters ----------
 const PersonC: React.FC<{ who: Person; pose: Pose; p: V3; f: number; h?: number }> = ({ who, pose, p, f, h = 1.75 }) => (
-  <Card p={p} h={h} px={[600, 1000]} frame={f} shadow={0.32} draw={(c) => drawPerson(c, who, pose)} />
+  <Card p={p} h={h} px={[600, 1000]} frame={f} shadow={pose.sit ? 0 : 0.32} draw={(c) => drawPerson(c, who, pose)} />
 );
 const OrganC: React.FC<{ k: OrganK; pose: OrganPose; p: V3; f: number; h?: number }> = ({ k, pose, p, f, h = 1.25 }) => (
   <Card p={p} h={h} px={[600, 800]} frame={f} shadow={0.3} draw={(c) => drawOrgan(c, k, pose)} />
@@ -30,9 +30,9 @@ const mcPose = (f: number, mood: Mood, extra: Partial<Pose> = {}): Pose => ({
 
 // MC marks
 const MK: V3 = [KX + 0.9, 0, -1.75];          // kitchen, in front of the counter
-const MS: V3 = [0.62, 0.12, SEAT_Z + 0.3];         // sofa, right seat
-const FS: V3 = [-0.62, 0.12, SEAT_Z + 0.3];        // sofa, left seat (friend)
-const mcCU = (m: V3, d = 2.0, y = 1.33): Cam => ({ pos: [m[0] - 0.42, y + 0.04, m[2] + d], look: [m[0] - 0.42, y - 0.08, m[2]], fov: 38 });
+const MS: V3 = [0.62, 0.18, SEAT_Z + 0.48];         // sofa, right seat
+const FS: V3 = [-0.62, 0.18, SEAT_Z + 0.48];        // sofa, left seat (friend)
+const mcCU = (m: V3, d = 2.0, y = 1.25): Cam => ({ pos: [m[0] - 0.42, y + 0.04, m[2] + d], look: [m[0] - 0.42, y - 0.08, m[2]], fov: 38 });
 const mcMS = (m: V3, d = 3.0, y = 1.2): Cam => ({ pos: [m[0] - 0.75, y + 0.15, m[2] + d], look: [m[0] - 0.75, y - 0.1, m[2]], fov: 40 });
 const push = (c: Cam, k: number): Cam => ({ ...c, pos: [c.pos[0] + (c.look[0] - c.pos[0]) * k, c.pos[1] + (c.look[1] - c.pos[1]) * k, c.pos[2] + (c.look[2] - c.pos[2]) * k] });
 
@@ -51,7 +51,7 @@ const crew = (f: number, o: CrewOpt = {}) => (o.only ?? ALL).map((k) => (
   }} />
 ));
 const ocu = (k: OrganK, d = 1.9, dx = -0.25): Cam => { const [x, y, z] = ROW[k]; return { pos: [x + dx, y + 0.8, z + d], look: [x + dx, y + 0.6, z], fov: 38 }; };
-const crewWide: Cam = { pos: [GX, 1.85, 4.4], look: [GX, 0.85, -2.0], fov: 46 };
+const crewWide: Cam = { pos: [GX, 1.6, 2.3], look: [GX, 0.85, -2.0], fov: 46 };
 
 // ---------- timing ----------
 const lr = (id: string) => L(id);
@@ -101,9 +101,9 @@ const cX = (id: string, n: number) => W(id, n) - 2;
 
 export const SHOTS: Shot[] = [
   // cold open: day 3, head pounding, on the sofa
-  S('cold', 0, coldEnd, 'flat', 3, true, [mcCU(MS, 2.3, 1.31), mcCU(MS, 1.8, 1.31)], (f) => <>
+  S('cold', 0, coldEnd, 'flat', 3, true, [mcCU(MS, 2.3, 1.22), mcCU(MS, 1.85, 1.22)], (f) => <>
     <PersonC who={MC} f={f} p={MS} pose={mcPose(f, 'pain', { sit: true, hand2head: true, propR: 'glass', armR: [22, -105] })} />
-    <FxC p={[MS[0], 0.81, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />
+    <FxC p={[MS[0], 0.76, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />
   </>),
   // day 1: the deal, drinks crossed out
   S('kitchen1', coldEnd, k1End, 'kitchen', 1, true, [mcMS(MK, 3.4), mcCU(MK, 2.2)], (f) => {
@@ -119,12 +119,12 @@ export const SHOTS: Shot[] = [
   // the crew hears: no coffee
   S('crew1', k1End, c1End, 'gut', 1, false, [crewWide, push(crewWide, 0.06)], (f) => <>{crew(f, { mood: 'shock', moods: { brain: 'shock', pancreas: 'happy', tooth: 'happy' }, arms: { brain: 'head' } })}</>),
   // day 3: roughest days, sofa
-  S('sofa3', c1End, s3End, 'flat', 3, true, [mcCU(MS, 2.2, 1.31), mcMS(MS, 3.0, 1.17)], (f) => {
+  S('sofa3', c1End, s3End, 'flat', 3, true, [mcCU(MS, 2.2, 1.22), mcMS(MS, 3.0, 1.1)], (f) => {
     const fogK = ease((f - W('d3head', 11)) / 12);
     return <>
       <PersonC who={MC} f={f} p={MS} pose={mcPose(f, f > lr('d3head').a ? 'tired' : 'pain', { sit: true, hand2head: f < lr('d3head').a, headTilt: f > lr('d3head').a ? -8 : 0 })} />
-      {f < lr('d3head').a + 40 && <FxC p={[MS[0], 0.81, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />}
-      <FxC p={[MS[0] - 0.05, 1.74, MS[2] - 0.1]} h={0.42} px={[700, 320]} f={f} draw={(c) => fx.fog(c, f, fogK)} />
+      {f < lr('d3head').a + 40 && <FxC p={[MS[0], 0.76, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />}
+      <FxC p={[MS[0] - 0.05, 1.78, MS[2] - 0.1]} h={0.42} px={[700, 320]} f={f} draw={(c) => fx.fog(c, f, fogK)} />
     </>;
   }),
   // brain close up: lights down
