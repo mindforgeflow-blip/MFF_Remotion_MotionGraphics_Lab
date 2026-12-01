@@ -30,15 +30,15 @@ const mcPose = (f: number, mood: Mood, extra: Partial<Pose> = {}): Pose => ({
 
 // MC marks
 const MK: V3 = [KX + 0.9, 0, -1.75];          // kitchen, in front of the counter
-const MS: V3 = [0.62, 0, SEAT_Z + 0.5];         // sofa, right seat
-const FS: V3 = [-0.62, 0, SEAT_Z + 0.5];        // sofa, left seat (friend)
+const MS: V3 = [0.62, 0.12, SEAT_Z + 0.3];         // sofa, right seat
+const FS: V3 = [-0.62, 0.12, SEAT_Z + 0.3];        // sofa, left seat (friend)
 const mcCU = (m: V3, d = 2.0, y = 1.33): Cam => ({ pos: [m[0] - 0.42, y + 0.04, m[2] + d], look: [m[0] - 0.42, y - 0.08, m[2]], fov: 38 });
 const mcMS = (m: V3, d = 3.0, y = 1.2): Cam => ({ pos: [m[0] - 0.75, y + 0.15, m[2] + d], look: [m[0] - 0.75, y - 0.1, m[2]], fov: 40 });
 const push = (c: Cam, k: number): Cam => ({ ...c, pos: [c.pos[0] + (c.look[0] - c.pos[0]) * k, c.pos[1] + (c.look[1] - c.pos[1]) * k, c.pos[2] + (c.look[2] - c.pos[2]) * k] });
 
 // ---------- organ crew ----------
 const ROW: Record<OrganK, V3> = {
-  brain: [GX - 1.8, 0.46, -2.75], heart: [GX - 0.6, 0.46, -2.75], liver: [GX + 0.6, 0.46, -2.75], intestines: [GX + 1.8, 0.46, -2.75],
+  brain: [GX - 1.65, 0.6, -2.75], heart: [GX - 0.55, 0.6, -2.75], liver: [GX + 0.55, 0.6, -2.75], intestines: [GX + 1.65, 0.6, -2.75],
   tooth: [GX - 2.2, 0, -1.45], stomach: [GX - 1.1, 0, -1.45], bladder: [GX, 0, -1.45], kidneys: [GX + 1.1, 0, -1.45], pancreas: [GX + 2.2, 0, -1.45],
 };
 const SEED: Record<OrganK, number> = { brain: 2, heart: 3, liver: 4, intestines: 5, tooth: 6, stomach: 7, bladder: 8, kidneys: 9, pancreas: 10 };
@@ -51,7 +51,7 @@ const crew = (f: number, o: CrewOpt = {}) => (o.only ?? ALL).map((k) => (
   }} />
 ));
 const ocu = (k: OrganK, d = 1.9, dx = -0.25): Cam => { const [x, y, z] = ROW[k]; return { pos: [x + dx, y + 0.8, z + d], look: [x + dx, y + 0.6, z], fov: 38 }; };
-const crewWide: Cam = { pos: [GX, 1.75, 3.2], look: [GX, 0.85, -2.0], fov: 46 };
+const crewWide: Cam = { pos: [GX, 1.85, 4.4], look: [GX, 0.85, -2.0], fov: 46 };
 
 // ---------- timing ----------
 const lr = (id: string) => L(id);
@@ -101,9 +101,9 @@ const cX = (id: string, n: number) => W(id, n) - 2;
 
 export const SHOTS: Shot[] = [
   // cold open: day 3, head pounding, on the sofa
-  S('cold', 0, coldEnd, 'flat', 3, true, [mcCU(MS, 2.3, 1.19), mcCU(MS, 1.75, 1.19)], (f) => <>
-    <PersonC who={MC} f={f} p={MS} pose={mcPose(f, 'pain', { sit: true, hand2head: true, propR: 'glass', armR: [18, -62] })} />
-    <FxC p={[MS[0], 0.69, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />
+  S('cold', 0, coldEnd, 'flat', 3, true, [mcCU(MS, 2.3, 1.31), mcCU(MS, 1.8, 1.31)], (f) => <>
+    <PersonC who={MC} f={f} p={MS} pose={mcPose(f, 'pain', { sit: true, hand2head: true, propR: 'glass', armR: [22, -105] })} />
+    <FxC p={[MS[0], 0.81, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />
   </>),
   // day 1: the deal, drinks crossed out
   S('kitchen1', coldEnd, k1End, 'kitchen', 1, true, [mcMS(MK, 3.4), mcCU(MK, 2.2)], (f) => {
@@ -117,14 +117,14 @@ export const SHOTS: Shot[] = [
     </>;
   }),
   // the crew hears: no coffee
-  S('crew1', k1End, c1End, 'gut', 1, false, [crewWide, push(crewWide, 0.12)], (f) => <>{crew(f, { mood: 'shock', moods: { brain: 'shock', pancreas: 'happy', tooth: 'happy' }, arms: { brain: 'head' } })}</>),
+  S('crew1', k1End, c1End, 'gut', 1, false, [crewWide, push(crewWide, 0.06)], (f) => <>{crew(f, { mood: 'shock', moods: { brain: 'shock', pancreas: 'happy', tooth: 'happy' }, arms: { brain: 'head' } })}</>),
   // day 3: roughest days, sofa
-  S('sofa3', c1End, s3End, 'flat', 3, true, [mcCU(MS, 2.2, 1.19), mcMS(MS, 3.0, 1.05)], (f) => {
+  S('sofa3', c1End, s3End, 'flat', 3, true, [mcCU(MS, 2.2, 1.31), mcMS(MS, 3.0, 1.17)], (f) => {
     const fogK = ease((f - W('d3head', 11)) / 12);
     return <>
       <PersonC who={MC} f={f} p={MS} pose={mcPose(f, f > lr('d3head').a ? 'tired' : 'pain', { sit: true, hand2head: f < lr('d3head').a, headTilt: f > lr('d3head').a ? -8 : 0 })} />
-      {f < lr('d3head').a + 40 && <FxC p={[MS[0], 0.69, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />}
-      <FxC p={[MS[0] - 0.05, 1.62, MS[2] - 0.1]} h={0.42} px={[700, 320]} f={f} draw={(c) => fx.fog(c, f, fogK)} />
+      {f < lr('d3head').a + 40 && <FxC p={[MS[0], 0.81, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />}
+      <FxC p={[MS[0] - 0.05, 1.74, MS[2] - 0.1]} h={0.42} px={[700, 320]} f={f} draw={(c) => fx.fog(c, f, fogK)} />
     </>;
   }),
   // brain close up: lights down
@@ -138,12 +138,12 @@ export const SHOTS: Shot[] = [
     </>;
   }),
   // day 7: skipped sugar jar, then the blood sugar chart
-  S('kitchen7', btEnd, k7End, 'kitchen', 7, true, [mcCU(MK, 2.2), { pos: [KX - 0.8, 1.45, 1.4], look: [KX - 0.8, 1.25, -2.9], fov: 44 }], (f) => {
+  S('kitchen7', btEnd, k7End, 'kitchen', 7, true, [mcCU(MK, 2.2), { pos: [KX - 1.0, 1.5, 2.3], look: [KX - 1.0, 1.25, -2.9], fov: 44 }], (f) => {
     const jf = ease((f - W('d7skip', 3)) / 40); const cp = (f - W('d7blood', 3)) / 50;
     return <>
       <PersonC who={MC} f={f} p={MK} pose={mcPose(f, f < lr('d7blood').a ? 'proud' : 'neutral', { propR: 'bottle', armR: [16, -58] })} />
       <FxC p={[KX - 0.1, 0.95, -2.45]} h={0.5} px={[420, 520]} f={f} face="fixed" draw={(c) => fx.jar(c, jf)} />
-      {f > lr('d7blood').a && <FxC p={[KX - 2.1, 1.05, -2.96]} h={0.75} px={[700, 460]} f={f} face="fixed" draw={(c) => fx.chart(c, cp)} />}
+      {f > lr('d7blood').a && <FxC p={[KX - 2.95, 0.95, -2.96]} h={0.75} px={[700, 460]} f={f} face="fixed" draw={(c) => fx.chart(c, cp)} />}
     </>;
   }, { }),
   // pancreas: a day off
@@ -160,15 +160,15 @@ export const SHOTS: Shot[] = [
     </>;
   }),
   // day 10: the 8 glasses myth, on the sofa with the friend
-  S('myth', thEnd, myEnd, 'flat', 10, true, [{ pos: [0, 1.35, 2.3], look: [0, 1.0, -1.7], fov: 42 }, { pos: [0.1, 1.3, 1.6], look: [0.1, 1.0, -1.7], fov: 42 }], (f) => {
+  S('myth', thEnd, myEnd, 'flat', 10, true, [{ pos: [0, 1.35, 1.3], look: [0, 1.1, -2.1], fov: 42 }, { pos: [0.05, 1.3, 0.8], look: [0.05, 1.12, -2.1], fov: 42 }], (f) => {
     const fr = lr('friend');
     return <>
-      <PersonC who={MC} f={f} p={MS} pose={{ ...mcPose(f, f < lr('myth').a ? 'neutral' : 'smug', { sit: true, propR: 'bottle', armR: [16, -58] }), face: { mood: f < lr('myth').a ? 'neutral' : 'smug', talk: mcTalk(f), blink: blink(f, 1), look: -0.8 } }} />
-      <PersonC who={FRIEND} f={f} p={FS} pose={{ sit: true, bob: bob(f, 4, 3), face: { mood: f > fr.b + 30 ? 'shock' : 'neutral', talk: mouth('friend', f), blink: blink(f, 12), look: 0.8 }, propL: 'glass', armL: [16, -58] }} />
+      <PersonC who={MC} f={f} p={MS} pose={{ ...mcPose(f, f < lr('myth').a ? 'neutral' : 'smug', { sit: true, propR: 'bottle', armR: [22, -105] }), face: { mood: f < lr('myth').a ? 'neutral' : 'smug', talk: mcTalk(f), blink: blink(f, 1), look: -0.8 } }} />
+      <PersonC who={FRIEND} f={f} p={FS} pose={{ sit: true, bob: bob(f, 4, 3), face: { mood: f > fr.b + 30 ? 'shock' : 'neutral', talk: mouth('friend', f), blink: blink(f, 12), look: 0.8 }, propL: 'glass', armL: [22, -105] }} />
     </>;
   }),
   // day 14: soda vs jelly beans split
-  S('split', myEnd, spEnd, 'kitchen', 14, false, [{ pos: [KX + 0.5, 1.4, 2.6], look: [KX + 0.5, 1.05, -1.7], fov: 46 }, { pos: [KX + 0.5, 1.4, 2.2], look: [KX + 0.5, 1.05, -1.7], fov: 46 }], (f) => {
+  S('split', myEnd, spEnd, 'kitchen', 14, false, [{ pos: [KX + 0.5, 1.35, 1.25], look: [KX + 0.5, 1.12, -1.7], fov: 46 }, { pos: [KX + 0.5, 1.35, 1.0], look: [KX + 0.5, 1.12, -1.7], fov: 46 }], (f) => {
     const meal = f >= W('d14liq', 26); const ate = W('d14liq', 32), gained = W('d14liq', 43);
     const pL: V3 = [KX - 0.55, 0, -1.6], pR: V3 = [KX + 1.55, 0, -1.6];
     return <>
@@ -217,7 +217,7 @@ export const SHOTS: Shot[] = [
     const t = [pop(f, W('d30', 36)), pop(f, W('d30', 38))];
     return <>
       <PersonC who={MC} f={f} p={MK} pose={mcPose(f, 'happy', { propR: 'bottle', armR: [16, -58] })} />
-      {f > W('d30', 35) && <FxC p={[KX - 0.15, 0.95, -2.45]} h={0.4} px={[600, 260]} f={f} face="fixed" draw={(c) => fx.coffeeTea(c, t)} />}
+      {f > W('d30', 35) && <FxC p={[KX - 0.15, 0.95, -2.45]} h={0.55} px={[600, 260]} f={f} face="fixed" draw={(c) => fx.coffeeTea(c, t)} />}
     </>;
   }),
   // the end: the bladder wants to talk about the peeing

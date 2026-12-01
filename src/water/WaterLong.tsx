@@ -69,11 +69,11 @@ const Hud: React.FC<{ f: number }> = ({ f }) => {
     </div>
   );
 };
-const NumCard: React.FC<{ f: number }> = ({ f }) => {
+const NumCard: React.FC<{ f: number; low?: boolean }> = ({ f, low }) => {
   const c = CARDS.find((c) => f >= c.a && f < c.b); if (!c) return null;
   const k = pop(f, c.a), out = clamp((c.b - f) / 6);
   return (
-    <div style={{ position: 'absolute', left: 70, top: 330, transform: `scale(${k * out}) rotate(-3deg)`, transformOrigin: 'left center', fontFamily: FONT }}>
+    <div style={{ position: 'absolute', left: low ? 640 : 70, top: low ? 860 : 330, transform: `scale(${k * out}) rotate(-3deg)`, transformOrigin: low ? 'center' : 'left center', fontFamily: FONT }}>
       <div style={{ background: c.col, color: '#fff', border: '7px solid #241726', borderRadius: 26, padding: '14px 34px', boxShadow: '8px 10px 0 #241726' }}>
         <div style={{ fontWeight: 900, fontSize: 84, lineHeight: 1, WebkitTextStroke: '3px #241726' }}>{c.text}</div>
         {c.sub && <div style={{ fontWeight: 800, fontSize: 36, marginTop: 6 }}>{c.sub}</div>}
@@ -103,8 +103,8 @@ const Myth: React.FC<{ f: number }> = ({ f }) => {
   if (f < q0 || f > end) return null;
   const qk = pop(f, q0), mk = pop(f, m0, 6);
   return <>
-    {f < m0 + 50 && <div style={{ position: 'absolute', left: 70, top: 330, transform: `scale(${qk})`, transformOrigin: 'left center', fontFamily: FONT, background: '#fff', border: '7px solid #241726', borderRadius: 26, padding: '16px 34px', boxShadow: '8px 10px 0 #241726', fontWeight: 900, fontSize: 70, color: '#241726' }}>8 GLASSES A DAY?</div>}
-    {f >= m0 && <div style={{ position: 'absolute', left: 120, top: 520, transform: `scale(${(2.2 - 1.2 * mk)}) rotate(-12deg)`, opacity: mk, transformOrigin: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 130, color: '#ff3b4f', border: '14px solid #ff3b4f', borderRadius: 24, padding: '0 34px', letterSpacing: 8 }}>MYTH</div>}
+    {f < m0 && <div style={{ position: 'absolute', left: 560, top: 50, transform: `scale(${qk})`, transformOrigin: 'center', fontFamily: FONT, background: '#fff', border: '7px solid #241726', borderRadius: 26, padding: '16px 34px', boxShadow: '8px 10px 0 #241726', fontWeight: 900, fontSize: 70, color: '#241726' }}>8 GLASSES A DAY?</div>}
+    {f >= m0 && <div style={{ position: 'absolute', left: 700, top: 50, transform: `scale(${(2.2 - 1.2 * mk)}) rotate(-12deg)`, opacity: mk, transformOrigin: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 130, color: '#ff3b4f', border: '14px solid #ff3b4f', borderRadius: 24, padding: '0 34px', letterSpacing: 8 }}>MYTH</div>}
   </>;
 };
 const SplitUI: React.FC = () => <>
@@ -133,7 +133,7 @@ export const WaterScene: React.FC<{ frame: number }> = ({ frame: f }) => {
       {s.dim ? <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 45% 45%, rgba(0,0,0,0) 25%, rgba(20,10,30,.62) 75%)' }} /> : null}
       {s.split && <SplitUI />}
       {s.hud && !rew && <Hud f={f} />}
-      <NumCard f={f} />
+      <NumCard f={f} low={!!s.split} />
       <Myth f={f} />
       {rew && <Rewind f={f} />}
       <Rip f={f} />

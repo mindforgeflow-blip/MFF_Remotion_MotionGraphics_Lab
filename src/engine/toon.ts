@@ -57,7 +57,7 @@ export const face = (c: Ctx, cx: number, cy: number, W: number, f: Face, opts: {
     }
     // brows
     const by = y - 34 * k;
-    const tilt = m === 'sad' || m === 'worried' || m === 'tired' ? -1 : m === 'pain' || m === 'smug' ? 1 : 0;
+    const tilt = m === 'sad' || m === 'worried' || m === 'tired' || m === 'pain' ? 1 : 0;
     const lift = m === 'shock' ? -10 * k : 0;
     ln(c, [[x - 15 * k, by + lift + tilt * s * -7 * k], [x + 15 * k, by + lift + tilt * s * 7 * k]], 6 * k, ink);
   }
@@ -148,11 +148,11 @@ export const drawPerson = (c: Ctx, who: Person, p: Pose) => {
   // legs
   const st = p.step ?? 0;
   if (sit) {
+    // seated: knees come toward the camera, shins hidden by the seat
     for (const s of [-1, 1]) {
-      const hip: P = [300 + s * 42, hipY], knee: P = [300 + s * 52, hipY + 10], foot: P = [300 + s * 56, 955];
-      // seated, facing camera: thighs come toward camera (short), shins down
-      ln(c, [hip, knee, foot], 34, INK); ln(c, [hip, knee, foot], 22, who.legs);
-      shape(c, ell(foot[0] + s * 10, 960, 34, 17), who.shoe, 6);
+      ln(c, [[300 + s * 44, hipY - 10], [300 + s * 60, hipY + 60], [300 + s * 60, 955]], 34, INK);
+      ln(c, [[300 + s * 44, hipY - 10], [300 + s * 60, hipY + 60], [300 + s * 60, 955]], 22, who.legs);
+      shape(c, ell(300 + s * 62, hipY + 40, 46, 40), who.legs, 7);
     }
   } else {
     for (const s of [-1, 1]) {

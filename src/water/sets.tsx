@@ -120,12 +120,8 @@ export const Gut: React.FC = () => {
       <mesh position={[X, 2, -1]} material={wallMat}><cylinderGeometry args={[6, 6, 6, 48, 1, true]} /></mesh>
       <Plane p={[X, 0, -1]} s={[14, 14]} c="#d96a80" r={[-Math.PI / 2, 0, 0]} />
       {/* fleshy two-tier step */}
-      <Box p={[X, 0.22, -2.75]} s={[5.6, 0.44, 1.1]} c="#e5788d" />
-      <Box p={[X, 0.45, -2.75]} s={[5.62, 0.04, 1.12]} c="#f59aab" ink={0} />
-      {/* soft blobs and vessels on the wall */}
-      {[[-3.2, 1.6, -4.4, 0.7], [3.4, 2.4, -4.2, 0.6], [-1.2, 3.2, -5.2, 0.5], [2, 0.9, -4.8, 0.45]].map(([x, y, z, r], i) => <Ball key={i} p={[X + x, y, z]} r={r} c={i % 2 ? '#f7a8b6' : '#e56f88'} />)}
-      <Cyl p={[X - 4.2, 2, -3.6]} r={0.12} h={4} c="#ff5c7a" rot={[0, 0, 0.25]} />
-      <Cyl p={[X + 4.3, 2, -3.4]} r={0.12} h={4} c="#5aa9ff" rot={[0, 0, -0.2]} />
+      <Box p={[X, 0.29, -2.75]} s={[5.6, 0.58, 1.1]} c="#e5788d" />
+      <Box p={[X, 0.59, -2.75]} s={[5.62, 0.04, 1.12]} c="#f59aab" ink={0} />
     </group>
   );
 };
