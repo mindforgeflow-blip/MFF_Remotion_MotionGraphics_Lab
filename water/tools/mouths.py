@@ -9,9 +9,11 @@ db = 20*np.log10(rms+1e-9)
 mouth = {}
 for l in tl['lines']:
     m = mouth.setdefault(l['who'], ['0']*N)
-    for f in range(int(l['a']*30), min(N, int(l['b']*30)+1)):
-        v = db[f]; lv = 0 if v < -38 else 1 if v < -28 else 2 if v < -21 else 3
-        m[f] = str(lv)
+    fr = range(int(l['a']*30), min(N, int(l['b']*30)+1))
+    on = [db[f] for f in fr if db[f] > -40]
+    q1, q2 = (np.percentile(on, 35), np.percentile(on, 70)) if on else (0, 0)
+    for f in fr:
+        v = db[f]; m[f] = '0' if v < -40 else '1' if v < q1 else '2' if v < q2 else '3'
 tl['mouth'] = {k: ''.join(v) for k, v in mouth.items()}
 json.dump(tl, open('voice/timeline.json','w'))
 print({k: v.count('3') for k, v in tl['mouth'].items()})
