@@ -18,3 +18,5 @@ chunk 4000-4499 start 03:46:04
 chunk 4000 done 03:54:45
 chunk 4500-4999 start 03:54:49
 chunk 4500 done 04:03:49
+chunk 5000-5499 start 04:03:53
+chunk 5000 done 04:12:28
