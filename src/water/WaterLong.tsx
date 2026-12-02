@@ -84,6 +84,19 @@ const NumCard: React.FC<{ f: number; low?: boolean }> = ({ f, low }) => {
     </div>
   );
 };
+// organ name tag, projected from the organ's head into screen space and kept inside the frame
+const PC = new THREE.PerspectiveCamera(40, 16 / 9, 0.05, 80);
+const Tags: React.FC<{ s: Shot; f: number }> = ({ s, f }) => {
+  if (!s.tags) return null;
+  const cam = camAt(s, f); PC.fov = cam.fov; PC.position.set(...cam.pos); PC.lookAt(...cam.look); PC.updateProjectionMatrix(); PC.updateMatrixWorld();
+  return <>{s.tags(f).map((t) => {
+    const v = new THREE.Vector3(...t.p).project(PC); if (v.z > 1 || t.k <= 0) return null;
+    const x = Math.min(1700, Math.max(220, (v.x * 0.5 + 0.5) * 1920)), y = Math.max(96, (0.5 - v.y * 0.5) * 1080);
+    return <div key={t.text} style={{ position: 'absolute', left: x - 300, top: y - 78, width: 600, display: 'flex', justifyContent: 'center', transform: `scale(${t.k})`, transformOrigin: '50% 100%' }}>
+      <div style={{ ...TXT, fontSize: 58, color: t.col, WebkitTextStroke: '9px #1c0b1f', background: 'rgba(28,11,31,.0)', padding: '0 10px' }}>{t.text}</div>
+    </div>;
+  })}</>;
+};
 const Rip: React.FC<{ f: number }> = ({ f }) => {
   const r = RIPS.find(([a]) => f >= a - 10 && f < a + 16); if (!r) return null;
   const [a, n] = r; const d = f - a;
@@ -137,6 +150,7 @@ export const WaterScene: React.FC<{ frame: number }> = ({ frame: f }) => {
       {s.split && <SplitUI />}
       {s.hud && !rew && <Hud f={f} />}
       <NumCard f={f} low={!!s.split} />
+      <Tags s={s} f={sf} />
       <Myth f={f} />
       {rew && <Rewind f={f} />}
       <Rip f={f} />

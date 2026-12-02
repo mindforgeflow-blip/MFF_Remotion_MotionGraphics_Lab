@@ -3,11 +3,11 @@
 cd "$(dirname "$0")/.."
 BE=$(ls -d /opt/pw-browsers/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell | head -1)
 TOTAL=$(node -e "console.log(require('./src/water/timeline.json').frames)")
-LOG=water/render/log.txt
+LOG=water/render/log_v2.txt
 [ -d build ] || npx remotion bundle src/index.ts --out-dir build
 for ((a=0; a<TOTAL; a+=500)); do
   b=$((a+499)); [ $b -ge $TOTAL ] && b=$((TOTAL-1))
-  out=water/render/c_$(printf %05d $a).mp4
+  out=water/render/v2_$(printf %05d $a).mp4
   [ -f "$out" ] && continue
   echo "chunk $a-$b start $(date +%T)" >> $LOG
   if npx remotion render build WaterLong /tmp/claude-0/chunk.mp4 --frames=$a-$b --gl=swangle --concurrency=2 --timeout=240000 --browser-executable=$BE --crf=14 > water/render/r.log 2>&1; then

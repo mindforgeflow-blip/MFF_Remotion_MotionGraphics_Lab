@@ -129,7 +129,7 @@ export type Pose = {
   face: Face;
   armL?: [number, number]; armR?: [number, number]; // shoulder angle, elbow bend (deg, 0 = down, + = outward)
   propL?: Prop; propR?: Prop; propFill?: number;
-  sit?: boolean; step?: number; lean?: number; headTilt?: number; hh?: number; bob?: number; breathe?: number; nod?: number;
+  sit?: boolean; knee?: number; step?: number; lean?: number; headTilt?: number; hh?: number; bob?: number; breathe?: number; nod?: number;
 };
 
 const limb = (c: Ctx, a: P, ang1: number, ang2: number, l1: number, l2: number, side: number, w: number, col: string): P => {
@@ -153,18 +153,23 @@ export const drawPerson = (c: Ctx, who: Person, p: Pose) => {
   c.translate(300, 975); c.rotate(((p.lean ?? 0) * Math.PI) / 180); c.translate(-300, -975 + bob);
   const hr = 132, hx = 300;
   const legLen = sit ? 0 : 300;
-  const bot = sit ? 840 : 975 - legLen, bodyH = 345 * (1 + br * 0.012);
+  const bot = sit ? 668 : 975 - legLen, bodyH = 345 * (1 + br * 0.012);
   const top = bot - bodyH;
   const hy = top - hr + 70 + (p.nod ?? 0) * 6;
   const bw = who.dress ? 134 : 108; // half width
   // legs
   const st = p.step ?? 0;
+  if (sit) {
+    // seated on the front edge of a cushion: short foreshortened thighs toward the lens,
+    // rounded knees, shins hanging straight down, shoes planted on the floor (y 975)
+    for (const s of [-1, 1]) {
+      const kx = 300 + s * 62, ky = bot + 70, fx = kx + s * 6 + (p.knee ?? 0) * s * 4;
+      ln(c, [[kx, ky], [fx, 930]], 26, INK); ln(c, [[kx, ky], [fx, 930]], 14, who.legs);
+      shape(c, (c) => c.roundRect(fx - 32 + s * 6, 918, 64, 40, 20), who.shoe, 8);
+    }
+  }
   for (const s of [-1, 1]) {
-    if (sit) {
-      const hip: P = [300 + s * 46, bot - 22], ft: P = [300 + s * 150, 905];
-      ln(c, [hip, ft], 20, INK); ln(c, [hip, ft], 10, who.legs);
-      shape(c, ell(ft[0] + s * 12, ft[1] + 6, 42, 16, s * 0.45), who.shoe, 8);
-    } else {
+    if (!sit) {
       const sw = Math.sin(st * Math.PI * 2) * s * 18;
       const hip: P = [300 + s * 40, bot - 18], ft: P = [300 + s * 44 + sw, 948];
       ln(c, [hip, ft], 20, INK); ln(c, [hip, ft], 10, who.legs);
@@ -185,6 +190,24 @@ export const drawPerson = (c: Ctx, who: Person, p: Pose) => {
   c.beginPath(); c.ellipse(hx + bw * 0.95, (top + bot) / 2 + 20, 46, bodyH * 0.62, 0, 0, 7); c.fill();
   c.globalAlpha = 0.18; c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(hx - bw * 0.55, top + bodyH * 0.38, 18, bodyH * 0.25, 0, 0, 7); c.fill(); c.restore();
   if (!who.dress) for (let i = 0; i < 4; i++) { const y = top + 95 + i * ((bodyH - 150) / 3); c.save(); c.strokeStyle = mix(who.topDark, -0.2); c.lineWidth = 4; c.beginPath(); c.arc(hx + 4, y, 8, 0, 7); c.stroke(); c.restore(); }
+  // seated: the lap comes toward the lens, so it overlaps the bottom of the body
+  if (sit) {
+    const lapCol = who.dress ? who.top : mix(who.legs, 0.32), lapDark = who.dress ? who.topDark : who.legs;
+    const kn = (p.knee ?? 0) * 5;
+    shape(c, (c) => {
+      c.moveTo(300 - bw - 10, bot - 30);
+      c.bezierCurveTo(300 - bw - 34, bot + 10, 300 - bw - 22, bot + 78 + kn, 300 - bw + 30, bot + 82 + kn);
+      c.quadraticCurveTo(300, bot + 92, 300 + bw - 30, bot + 82 - kn);
+      c.bezierCurveTo(300 + bw + 22, bot + 78 - kn, 300 + bw + 34, bot + 10, 300 + bw + 10, bot - 30);
+      c.quadraticCurveTo(300, bot - 2, 300 - bw - 10, bot - 30);
+    }, G(lin(c, bot - 30, bot + 90, lapCol, lapDark)), 12);
+    // knee split and a soft highlight on each knee
+    c.save(); c.strokeStyle = mix(lapDark, -0.25); c.lineWidth = 5; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(300, bot + 30); c.quadraticCurveTo(302, bot + 62, 300, bot + 86); c.stroke();
+    c.globalAlpha = 0.12; c.fillStyle = '#ffffff';
+    for (const s of [-1, 1]) { c.beginPath(); c.ellipse(300 + s * 60, bot + 30 + (s < 0 ? kn : -kn), 34, 14, 0, 0, 7); c.fill(); }
+    c.restore();
+  }
   // arms: thin, hugging the body; hh blends toward a hand-on-head pose
   const hh = p.hh ?? 0;
   const aL = p.armL ?? [8, 4], aR = p.armR ?? [8, 4];

@@ -2,22 +2,32 @@ import React from 'react';
 import { Card } from '../engine/kit';
 import { drawPerson, MC, FRIEND, Person, Pose, Mood, Prop } from '../engine/toon';
 import { drawOrgan, OrganK, OrganPose } from '../engine/organs';
-import { L, W, WE, TOTAL, mouth, mcTalk } from './timeline';
-import { KX, GX, SEAT_Z } from './sets';
+import { L, W, WE, TOTAL, mouth, mcTalk, LINES, FPS } from './timeline';
+import { KX, GX, SEAT_Z, SEAT_Y } from './sets';
 import * as fx from './fx';
 
 type V3 = [number, number, number];
 export type Cam = { pos: V3; look: V3; fov: number };
 export type SetK = 'flat' | 'kitchen' | 'gut';
-export type Shot = { cInf?: number; id: string; a: number; b: number; set: SetK; day: number; hud: boolean; cams: [Cam, Cam]; dim?: number; split?: boolean; render: (f: number) => React.ReactNode };
+export type Tag = { text: string; col: string; p: V3; k: number };
+export type Shot = { tags?: (f: number) => Tag[]; cInf?: number; id: string; a: number; b: number; set: SetK; day: number; hud: boolean; cams: [Cam, Cam]; dim?: number; split?: boolean; render: (f: number) => React.ReactNode };
 
 const { ease, pop, clamp } = fx;
 export const blink = (f: number, seed: number) => (f + seed * 53) % (52 + ((seed * 29) % 37)) < 4;
 const bob = (f: number, seed: number, amp = 5) => Math.sin(f * 0.09 + seed) * amp;
 
 // ---------- characters ----------
-const PersonC: React.FC<{ who: Person; pose: Pose; p: V3; f: number; h?: number }> = ({ who, pose, p, f, h = 1.75 }) => (
-  <Card p={p} h={h} px={[600, 1000]} frame={f} shadow={pose.sit ? 0 : 0.32} draw={(c) => drawPerson(c, who, pose)} />
+const PersonC: React.FC<{ who: Person; pose: Pose; p: V3; f: number; h?: number }> = ({ who, pose, p, f, h = 1.75 }) => pose.sit ? (
+  // seated: the card stands flat just in front of the cushion's front edge, so no part of the sofa can cut it
+  <>
+    <Card p={p} h={h} px={[600, 1000]} frame={f} face="fixed" draw={(c) => drawPerson(c, who, pose)} />
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[p[0], SEAT_Y + 0.095, p[2] - 0.2]} scale={[1, 0.55, 1]} renderOrder={1}>
+      <circleGeometry args={[0.34, 32]} /><meshBasicMaterial color="#000" transparent opacity={0.2} depthWrite={false} /></mesh>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[p[0], 0.006, p[2] + 0.12]} scale={[1, 0.5, 1]} renderOrder={1}>
+      <circleGeometry args={[0.3, 32]} /><meshBasicMaterial color="#000" transparent opacity={0.2} depthWrite={false} /></mesh>
+  </>
+) : (
+  <Card p={p} h={h} px={[600, 1000]} frame={f} shadow={0.32} draw={(c) => drawPerson(c, who, pose)} />
 );
 const OrganC: React.FC<{ k: OrganK; pose: OrganPose; p: V3; f: number; h?: number }> = ({ k, pose, p, f, h = 1.25 }) => (
   <Card p={p} h={h} px={[600, 800]} frame={f} shadow={0.3} draw={(c) => drawOrgan(c, k, pose)} />
@@ -30,22 +40,32 @@ export const ramp = (f: number, at: number, len = 10) => ease((f - at) / len);
 const smooth = (g: (f: number) => number, f: number) => Math.round(0.25 * g(f - 1) + 0.5 * g(f) + 0.25 * g(f + 1));
 // talking energy 0..1 over the last few frames, drives head nods and body bounce
 const env = (g: (f: number) => number, f: number) => { let a = 0; for (let i = 0; i < 6; i++) a += g(f - i); return a / 18; };
+// slower talking energy over ~half a second, drives arm gestures (no jitter)
+const env2 = (g: (f: number) => number, f: number) => { let a = 0; for (let i = 0; i < 14; i++) a += g(f - i); return clamp(a / 26); };
+const hop = (f: number, seed: number) => Math.pow(Math.max(0, Math.sin(f * 0.05 + seed)), 10);
 const mcPose = (f: number, mood: Mood, extra: Partial<Pose> = {}): Pose => {
   const e = env(mcTalk, f);
-  return {
-    face: { mood, talk: smooth(mcTalk, f), blink: blink(f, 1) },
-    bob: Math.sin(f * 0.07) * 2.5 - e * 4 * Math.abs(Math.sin(f * 0.32)),
-    breathe: Math.sin(f * 0.07), lean: Math.sin(f * 0.031) * 1.1,
+  const g = env2(mcTalk, f) * (0.55 + 0.45 * Math.sin(f * 0.06 + 1));
+  const up = mood === 'happy' || mood === 'proud' ? hop(f, 0.4) : 0;
+  const base: Pose = {
+    face: { mood, talk: smooth(mcTalk, f), blink: blink(f, 1), look: 0.28 * Math.sin(f * 0.019) },
+    bob: Math.sin(f * 0.07) * 2.5 - e * 4 * Math.abs(Math.sin(f * 0.32)) - up * 14,
+    breathe: Math.sin(f * 0.07), lean: Math.sin(f * 0.031) * 1.1 + Math.sin(f * 0.013 + 0.5) * 1.6,
     nod: e * Math.sin(f * 0.32),
-    ...extra,
-    headTilt: (extra.headTilt ?? 0) + Math.sin(f * 0.045) * 1.6 + e * 2.2 * Math.sin(f * 0.17),
+    knee: Math.sin(f * 0.09),
   };
+  const r: Pose = { ...base, ...extra };
+  // free hand talks: a smooth open-palm gesture while speaking
+  if (!extra.armL && !extra.hh) r.armL = [8 + 22 * g, 4 + 100 * g];
+  if (extra.armR && extra.propR) r.armR = [extra.armR[0] + 5 * g, extra.armR[1] - 6 * g];
+  r.headTilt = (extra.headTilt ?? 0) + Math.sin(f * 0.045) * 1.6 + e * 2.2 * Math.sin(f * 0.17);
+  return r;
 };
 
 // MC marks
 const MK: V3 = [KX + 0.9, 0, -1.75];          // kitchen, in front of the counter
-const MS: V3 = [0.62, 0.18, SEAT_Z + 0.48];         // sofa, right seat
-const FS: V3 = [-0.62, 0.18, SEAT_Z + 0.48];        // sofa, left seat (friend)
+const MS: V3 = [0.62, -0.04, SEAT_Z + 0.5];         // sofa, right seat
+const FS: V3 = [-0.62, -0.04, SEAT_Z + 0.5];        // sofa, left seat (friend)
 const mcCU = (m: V3, d = 2.0, y = 1.25): Cam => ({ pos: [m[0] - 0.42, y + 0.04, m[2] + d], look: [m[0] - 0.42, y - 0.08, m[2]], fov: 38 });
 const mcMS = (m: V3, d = 3.0, y = 1.2): Cam => ({ pos: [m[0] - 0.75, y + 0.15, m[2] + d], look: [m[0] - 0.75, y - 0.1, m[2]], fov: 40 });
 const push = (c: Cam, k: number): Cam => ({ ...c, pos: [c.pos[0] + (c.look[0] - c.pos[0]) * k, c.pos[1] + (c.look[1] - c.pos[1]) * k, c.pos[2] + (c.look[2] - c.pos[2]) * k] });
@@ -62,9 +82,19 @@ const crew = (f: number, o: CrewOpt = {}) => (o.only ?? ALL).map((k) => (
   <OrganC key={k} k={k} f={f} p={o.at?.[k] ?? ROW[k]} pose={{
     face: { mood: o.moods?.[k] ?? o.mood ?? 'neutral', talk: smooth((g) => mouth(k, g), f), blink: blink(f, SEED[k]) },
     wave: f / 30 + SEED[k] * 0.1, arms: o.arms?.[k] ?? 'down', arms2: o.arms2?.[k], armT: o.armT?.[k], level: k === 'bladder' ? o.level ?? 0.6 : undefined, droop: o.droop?.[k],
-    sq: 0.016 * Math.sin(f * 0.12 + SEED[k]) + env((g) => mouth(k, g), f) * 0.035 * Math.sin(f * 0.55), sway: Math.sin(f * 0.045 + SEED[k] * 1.7) * 1.6,
+    sq: 0.016 * Math.sin(f * 0.12 + SEED[k]) + env((g) => mouth(k, g), f) * 0.035 * Math.sin(f * 0.55), sway: Math.sin(f * 0.045 + SEED[k] * 1.7) * 1.6 + Math.sin(f * 0.017 + SEED[k]) * 1.2,
+    talkArm: env2((g) => mouth(k, g), f) * (0.6 + 0.4 * Math.sin(f * 0.07 + SEED[k])), step: 0.05 * Math.sin(f * 0.03 + SEED[k]),
+    hop: (o.moods?.[k] ?? o.mood) === 'happy' ? hop(f, SEED[k]) * 22 : 0,
   }} />
 ));
+// name tags: shown above whichever organ is speaking
+const TOP: Record<OrganK, number> = { brain: 160, heart: 150, stomach: 100, liver: 225, kidneys: 240, bladder: 210, tooth: 160, intestines: 190, pancreas: 300 };
+const NAME: Record<OrganK, [string, string]> = { brain: ['BRAIN', '#ff8fc0'], heart: ['HEART', '#ff5a6e'], stomach: ['STOMACH', '#ffad5c'], liver: ['LIVER', '#e0703f'], kidneys: ['KIDNEYS', '#ffc85c'], bladder: ['BLADDER', '#6fd0ff'], tooth: ['TOOTH', '#ffffff'], intestines: ['INTESTINES', '#ff9fa6'], pancreas: ['PANCREAS', '#ffe27a'] };
+const tags = (only: OrganK[], at: Partial<Record<OrganK, V3>> = {}) => (f: number): Tag[] => only.flatMap((k) => {
+  const l = LINES.find((l) => l.who === k && f >= l.a * FPS - 4 && f <= l.b * FPS + 14); if (!l) return [];
+  const a = l.a * FPS - 4, b = l.b * FPS + 14, q = at[k] ?? ROW[k];
+  return [{ text: NAME[k][0], col: NAME[k][1], p: [q[0], q[1] + 1.25 * (800 - TOP[k]) / 800 + 0.06, q[2]] as V3, k: pop(f, a) * clamp((b - f) / 6) }];
+});
 const ocu = (k: OrganK, d = 1.9, dx = -0.25): Cam => { const [x, y, z] = ROW[k]; return { pos: [x + dx, y + 0.8, z + d], look: [x + dx, y + 0.6, z], fov: 38 }; };
 const crewWide: Cam = { pos: [GX, 1.6, 2.3], look: [GX, 0.85, -2.0], fov: 46 };
 
@@ -116,9 +146,9 @@ const cX = (id: string, n: number) => W(id, n) - 2;
 
 export const SHOTS: Shot[] = [
   // cold open: day 3, head pounding, on the sofa
-  S('cold', 0, coldEnd, 'flat', 3, true, [mcCU(MS, 2.3, 1.22), mcCU(MS, 1.85, 1.22)], (f) => <>
+  S('cold', 0, coldEnd, 'flat', 3, true, [mcCU(MS, 2.3, 1.29), mcCU(MS, 1.85, 1.29)], (f) => <>
     <PersonC who={MC} f={f} p={MS} pose={mcPose(f, 'pain', { sit: true, hh: 1, propR: 'glass', armR: [22, -105] })} />
-    <FxC p={[MS[0], 0.76, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />
+    <FxC p={[MS[0], 0.83, MS[2] + 0.06]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />
   </>),
   // day 1: the deal, drinks crossed out
   S('kitchen1', coldEnd, k1End, 'kitchen', 1, true, [mcMS(MK, 3.4), mcCU(MK, 2.2)], (f) => {
@@ -126,24 +156,24 @@ export const SHOTS: Shot[] = [
     const hb = [W('d1cola', 11), W('d1cola', 12) + 4, W('d1cola', 18), W('d1cola', 18) + 4, W('d1cola', 18) + 8].map((w) => pop(f, w));
     const showHabit = f >= lr('d1cola').a;
     return <>
-      <PersonC who={MC} f={f} p={MK} pose={mcPose(f, f > lr('d1eat').a ? 'happy' : 'neutral', { propR: 'bottle', armR: [16, -58], armL: [14, 4] })} />
+      <PersonC who={MC} f={f} p={MK} pose={mcPose(f, f > lr('d1eat').a ? 'happy' : 'neutral', { propR: 'bottle', armR: [16, -58] })} />
       {!showHabit && <FxC p={[KX - 0.35, 0.95, -2.5]} h={0.42} px={[800, 260]} f={f} face="fixed" draw={(c) => fx.drinksRow(c, xs)} />}
       {showHabit && <FxC p={[KX - 0.35, 0.95, -2.5]} h={0.4} px={[900, 240]} f={f} face="fixed" draw={(c) => fx.habit(c, hb)} />}
     </>;
   }),
   // the crew hears: no coffee
-  S('crew1', k1End, c1End, 'gut', 1, false, [crewWide, push(crewWide, 0.06)], (f) => <>{crew(f, { mood: 'shock', moods: { brain: 'shock', pancreas: 'happy', tooth: 'happy' }, arms2: { brain: 'head' }, armT: { brain: ramp(f, W('brain1', 1), 8) } })}</>),
+  S('crew1', k1End, c1End, 'gut', 1, false, [crewWide, push(crewWide, 0.06)], (f) => <>{crew(f, { mood: 'shock', moods: { brain: 'shock', pancreas: 'happy', tooth: 'happy' }, arms2: { brain: 'head' }, armT: { brain: ramp(f, W('brain1', 1), 8) } })}</>, { tags: tags(ALL) }),
   // day 3: roughest days, sofa
-  S('sofa3', c1End, s3End, 'flat', 3, true, [mcCU(MS, 2.2, 1.22), mcMS(MS, 3.0, 1.1)], (f) => {
+  S('sofa3', c1End, s3End, 'flat', 3, true, [mcCU(MS, 2.2, 1.29), mcMS(MS, 3.0, 1.17)], (f) => {
     const fogK = ease((f - W('d3head', 11)) / 12);
     return <>
       <PersonC who={MC} f={f} p={MS} pose={mcPose(f, f > lr('d3head').a ? 'tired' : 'pain', { sit: true, hh: 1 - ramp(f, lr('d3head').a, 14), headTilt: -8 * ramp(f, lr('d3head').a, 18) })} />
-      {f < lr('d3head').a + 40 && <FxC p={[MS[0], 0.76, MS[2] + 0.04]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />}
-      <FxC p={[MS[0] - 0.05, 1.78, MS[2] - 0.1]} h={0.42} px={[700, 320]} f={f} draw={(c) => fx.fog(c, f, fogK)} />
+      {f < lr('d3head').a + 40 && <FxC p={[MS[0], 0.83, MS[2] + 0.06]} h={0.95} px={[700, 700]} f={f} draw={(c) => fx.throb(c, f)} />}
+      <FxC p={[MS[0] - 0.05, 1.85, MS[2] - 0.1]} h={0.42} px={[700, 320]} f={f} draw={(c) => fx.fog(c, f, fogK)} />
     </>;
   }),
   // brain close up: lights down
-  S('brainCU', s3End, b2End, 'gut', 3, false, [ocu('brain', 2.2), ocu('brain', 1.75)], (f) => <>{crew(f, { only: ['brain', 'heart'], moods: { brain: 'tired', heart: 'worried' }, droop: { brain: 0.6 } })}</>, { dim: 1 }),
+  S('brainCU', s3End, b2End, 'gut', 3, false, [ocu('brain', 2.2), ocu('brain', 1.75)], (f) => <>{crew(f, { only: ['brain', 'heart'], moods: { brain: 'tired', heart: 'worried' }, droop: { brain: 0.6 } })}</>, { dim: 1, tags: tags(['brain', 'heart']) }),
   // the bottle
   S('bottle', b2End, btEnd, 'kitchen', 3, true, [mcCU(MK, 2.1), mcMS(MK, 3.2)], (f) => {
     const st = lr('d3study').a; const lv = 1 - 0.1 * ease((f - W('d3study', 7)) / 20);
@@ -162,7 +192,7 @@ export const SHOTS: Shot[] = [
     </>;
   }, { }),
   // pancreas: a day off
-  S('pancCU', k7End, pcEnd, 'gut', 7, false, [ocu('pancreas', 2.3, -0.4), ocu('pancreas', 1.9, -0.4)], (f) => <>{crew(f, { only: ['pancreas', 'kidneys'], moods: { pancreas: 'happy', kidneys: 'happy' }, arms: { pancreas: 'hips' }, arms2: { pancreas: 'up' }, armT: { pancreas: ramp(f, W('panc', 9), 9) } })}</>),
+  S('pancCU', k7End, pcEnd, 'gut', 7, false, [ocu('pancreas', 2.3, -0.4), ocu('pancreas', 1.9, -0.4)], (f) => <>{crew(f, { only: ['pancreas', 'kidneys'], moods: { pancreas: 'happy', kidneys: 'happy' }, arms: { pancreas: 'hips' }, arms2: { pancreas: 'up' }, armT: { pancreas: ramp(f, W('panc', 9), 9) } })}</>, { tags: tags(['pancreas', 'kidneys']) }),
   // teeth: germs and acid, then relief
   S('toothCU', pcEnd, thEnd, 'gut', 7, false, [ocu('tooth', 2.3, 0.2), ocu('tooth', 1.8, 0.2)], (f) => {
     const relief = f >= lr('tooth').a - 4; const g = [W('d7teeth', 10), W('d7teeth', 12), W('d7teeth', 14)].map((w) => pop(f, w));
@@ -173,13 +203,13 @@ export const SHOTS: Shot[] = [
       {!relief && f > W('d7teeth', 19) && <FxC p={[tp[0] - 0.05, 0.25, tp[2] + 0.3]} h={0.4} px={[300, 300]} f={f} draw={(c) => fx.acid(c, f)} />}
       {relief && <FxC p={[tp[0], 0.25, tp[2] - 0.05]} h={1.0} px={[300, 300]} f={f} draw={(c) => fx.sparkle(c, f)} />}
     </>;
-  }),
+  }, { tags: tags(['tooth', 'stomach']) }),
   // day 10: the 8 glasses myth, on the sofa with the friend
-  S('myth', thEnd, myEnd, 'flat', 10, true, [{ pos: [0, 1.35, 1.3], look: [0, 1.1, -2.1], fov: 42 }, { pos: [0.05, 1.3, 0.8], look: [0.05, 1.12, -2.1], fov: 42 }], (f) => {
+  S('myth', thEnd, myEnd, 'flat', 10, true, [{ pos: [0, 1.42, 1.3], look: [0, 1.17, -2.1], fov: 42 }, { pos: [0.05, 1.37, 0.8], look: [0.05, 1.19, -2.1], fov: 42 }], (f) => {
     const fr = lr('friend');
     return <>
       <PersonC who={MC} f={f} p={MS} pose={{ ...mcPose(f, f < lr('myth').a ? 'neutral' : 'smug', { sit: true, propR: 'bottle', armR: [22, -105] }), face: { mood: f < lr('myth').a ? 'neutral' : 'smug', talk: mcTalk(f), blink: blink(f, 1), look: -0.8 } }} />
-      <PersonC who={FRIEND} f={f} p={FS} pose={{ sit: true, bob: bob(f, 4, 3), face: { mood: f > fr.b + 30 ? 'shock' : 'neutral', talk: mouth('friend', f), blink: blink(f, 12), look: 0.8 }, propL: 'glass', armL: [22, -105] }} />
+      <PersonC who={FRIEND} f={f} p={FS} pose={{ sit: true, bob: bob(f, 4, 3), breathe: Math.sin(f * 0.07 + 2), lean: Math.sin(f * 0.027 + 1) * 1.4, knee: Math.sin(f * 0.08 + 2), nod: env((g) => mouth('friend', g), f) * Math.sin(f * 0.3), headTilt: Math.sin(f * 0.04 + 1) * 2 + env((g) => mouth('friend', g), f) * 2 * Math.sin(f * 0.15), armR: [8 + 22 * env2((g) => mouth('friend', g), f), 4 + 100 * env2((g) => mouth('friend', g), f)], face: { mood: f > fr.b + 30 ? 'shock' : 'neutral', talk: mouth('friend', f), blink: blink(f, 12), look: 0.8 }, propL: 'glass', armL: [22, -105] }} />
     </>;
   }),
   // day 14: soda vs jelly beans split
@@ -195,7 +225,7 @@ export const SHOTS: Shot[] = [
     </>;
   }, { split: true }),
   // stomach: never filled me up
-  S('stomCU', spEnd, stEnd, 'gut', 14, false, [ocu('stomach', 2.2), ocu('stomach', 1.8)], (f) => <>{crew(f, { only: ['stomach', 'tooth', 'bladder'], moods: { stomach: 'smug', tooth: 'happy', bladder: 'neutral' }, arms: { stomach: 'hips' } })}</>),
+  S('stomCU', spEnd, stEnd, 'gut', 14, false, [ocu('stomach', 2.2), ocu('stomach', 1.8)], (f) => <>{crew(f, { only: ['stomach', 'tooth', 'bladder'], moods: { stomach: 'smug', tooth: 'happy', bladder: 'neutral' }, arms: { stomach: 'hips' } })}</>, { tags: tags(['stomach', 'tooth', 'bladder']) }),
   // the swap: two glasses before each meal
   S('kitchen14', stEnd, k14End, 'kitchen', 14, true, [mcCU(MK, 2.1), mcMS(MK, 3.3)], (f) => {
     const g = f >= W('d14swap', 28) ? clamp((f - W('d14swap', 28)) / 6, 0, 2) : 0;
@@ -206,7 +236,7 @@ export const SHOTS: Shot[] = [
     </>;
   }),
   // day 21: the bladder is always full
-  S('bladCU', k14End, blEnd, 'gut', 21, false, [ocu('bladder', 2.2, 0), ocu('bladder', 1.8, 0)], (f) => <>{crew(f, { only: ['bladder', 'stomach', 'kidneys'], moods: { bladder: 'worried', stomach: 'neutral', kidneys: 'happy' }, level: 0.92 })}</>),
+  S('bladCU', k14End, blEnd, 'gut', 21, false, [ocu('bladder', 2.2, 0), ocu('bladder', 1.8, 0)], (f) => <>{crew(f, { only: ['bladder', 'stomach', 'kidneys'], moods: { bladder: 'worried', stomach: 'neutral', kidneys: 'happy' }, level: 0.92 })}</>, { tags: tags(['bladder', 'stomach', 'kidneys']) }),
   S('pee', blEnd, peeEnd, 'kitchen', 21, true, [mcCU(MK, 2.2), mcCU(MK, 1.9)], (f) => <PersonC who={MC} f={f} p={MK} pose={mcPose(f, 'happy', { propR: 'bottle', armR: [16, -58] })} />),
   // kidneys: stones, then best month ever + high five with the bladder
   S('kidneys', peeEnd, kdEnd, 'gut', 21, false, [ocu('kidneys', 2.4, -0.5), ocu('kidneys', 2.1, -0.5)], (f) => {
@@ -217,7 +247,7 @@ export const SHOTS: Shot[] = [
       {f < kd.a - 4 && <FxC p={[kp[0] + 0.62, 0.05, kp[2] + 0.2]} h={0.32} px={[300, 200]} f={f} draw={(c) => fx.stones(c, st)} />}
       {five && <FxC p={[kp[0] - 0.48, 0.95, kp[2] + 0.05]} h={0.6} px={[300, 300]} f={f} draw={(c) => fx.sparkle(c, f)} />}
     </>;
-  }),
+  }, { tags: tags(['kidneys', 'bladder'], { bladder: [ROW.kidneys[0] - 0.95, 0, ROW.kidneys[2]] }) }),
   // steady sips
   S('sips', kdEnd, sipEnd, 'kitchen', 21, true, [mcMS(MK, 3.2), mcCU(MK, 2.0)], (f) => {
     const g = f >= W('d21sips', 5) && f < W('d21sips', 20) ? clamp((f - W('d21sips', 5)) / 4, 0, 8) : 0;
@@ -236,7 +266,7 @@ export const SHOTS: Shot[] = [
     </>;
   }),
   // the end: the bladder wants to talk about the peeing
-  S('crewEnd', d30End, TOTAL, 'gut', 30, false, [push(crewWide, 0.15), ocu('bladder', 2.6, 0)], (f) => <>{crew(f, { moods: { bladder: 'worried', kidneys: 'happy', brain: 'happy', tooth: 'happy', pancreas: 'happy', stomach: 'happy', heart: 'happy', liver: 'happy', intestines: 'happy' }, level: 0.95 })}</>),
+  S('crewEnd', d30End, TOTAL, 'gut', 30, false, [push(crewWide, 0.15), ocu('bladder', 2.6, 0)], (f) => <>{crew(f, { moods: { bladder: 'worried', kidneys: 'happy', brain: 'happy', tooth: 'happy', pancreas: 'happy', stomach: 'happy', heart: 'happy', liver: 'happy', intestines: 'happy' }, level: 0.95 })}</>, { tags: tags(ALL) }),
 ];
 
 export const shotAt = (f: number) => SHOTS.find((s) => f >= s.a && f < s.b) ?? SHOTS[SHOTS.length - 1];
