@@ -6,3 +6,5 @@ chunk 1000-1499 start 18:42:50
 chunk 1000 done 18:52:43
 chunk 1500-1999 start 18:52:47
 chunk 1500 done 19:02:24
+chunk 2000-2499 start 19:02:28
+chunk 2000 done 19:12:41
