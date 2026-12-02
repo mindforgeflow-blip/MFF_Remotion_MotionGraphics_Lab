@@ -46,7 +46,7 @@ const Poster: React.FC<{ p: [number, number, number]; w: number; h: number; bg: 
 );
 
 // ---------- the flat (sofa) ----------
-export const Flat: React.FC = () => {
+export const Flat: React.FC<{ table?: boolean }> = ({ table = true }) => {
   const t = useMemo(() => ({ floor: wood('#c8874f', '#7d4a28', [5, 5]), wall: blotch('#4f8a91', '#6aa0a6', '#3f747c', 70, [3, 1]), dado: panels('#3e6178', '#2c4a5e') }), []);
   const X = FLAT;
   return (
@@ -72,8 +72,8 @@ export const Flat: React.FC = () => {
       <Box p={[X + 1.42, 0.52, SEAT_Z - 0.05]} s={[0.3, 0.42, 0.95]} c="#f05a2c" />
       <Box p={[X, 0.47, SEAT_Z + 0.02]} s={[2.5, 0.14, 0.86]} c="#f26a34" />
       <Cyl p={[X, 0.006, -0.7]} r={2.0} h={0.01} c="#e9a03b" seg={48} />
-      <Box p={[X + 0.2, 0.36, -0.7]} s={[1.3, 0.07, 0.6]} c="#7d4a28" />
-      {[[-0.5, -0.92], [0.9, -0.92], [-0.5, -0.48], [0.9, -0.48]].map(([x, z], i) => <Box key={i} p={[X + x, 0.16, z]} s={[0.06, 0.32, 0.06]} c="#5e351c" />)}
+      {table && <Box p={[X + 0.2, 0.36, -0.7]} s={[1.3, 0.07, 0.6]} c="#7d4a28" />}
+      {table && [[-0.5, -0.92], [0.9, -0.92], [-0.5, -0.48], [0.9, -0.48]].map(([x, z], i) => <Box key={i} p={[X + x, 0.16, z]} s={[0.06, 0.32, 0.06]} c="#5e351c" />)}
       <Cyl p={[X + 2.4, 0.02, SEAT_Z]} r={0.18} h={0.04} c="#2c2438" />
       <Cyl p={[X + 2.4, 0.78, SEAT_Z]} r={0.022} h={1.55} c="#2c2438" />
       <Cyl p={[X + 2.4, 1.62, SEAT_Z]} r={0.16} r2={0.3} h={0.34} c="#f6c453" />

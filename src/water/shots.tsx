@@ -63,15 +63,15 @@ const mcPose = (f: number, mood: Mood, extra: Partial<Pose> = {}): Pose => {
 };
 
 // MC marks
-const MK: V3 = [KX + 0.9, 0, -1.75];          // kitchen, in front of the counter
-const MS: V3 = [0.62, -0.04, SEAT_Z + 0.5];         // sofa, right seat
+export const MK: V3 = [KX + 0.9, 0, -1.75];          // kitchen, in front of the counter
+export const MS: V3 = [0.62, -0.04, SEAT_Z + 0.5];         // sofa, right seat
 const FS: V3 = [-0.62, -0.04, SEAT_Z + 0.5];        // sofa, left seat (friend)
 const mcCU = (m: V3, d = 2.0, y = 1.25): Cam => ({ pos: [m[0] - 0.42, y + 0.04, m[2] + d], look: [m[0] - 0.42, y - 0.08, m[2]], fov: 38 });
 const mcMS = (m: V3, d = 3.0, y = 1.2): Cam => ({ pos: [m[0] - 0.75, y + 0.15, m[2] + d], look: [m[0] - 0.75, y - 0.1, m[2]], fov: 40 });
 const push = (c: Cam, k: number): Cam => ({ ...c, pos: [c.pos[0] + (c.look[0] - c.pos[0]) * k, c.pos[1] + (c.look[1] - c.pos[1]) * k, c.pos[2] + (c.look[2] - c.pos[2]) * k] });
 
 // ---------- organ crew ----------
-const ROW: Record<OrganK, V3> = {
+export const ROW: Record<OrganK, V3> = {
   brain: [GX - 1.65, 0.6, -2.75], heart: [GX - 0.55, 0.6, -2.75], liver: [GX + 0.55, 0.6, -2.75], intestines: [GX + 1.65, 0.6, -2.75],
   tooth: [GX - 2.2, 0, -1.45], stomach: [GX - 1.1, 0, -1.45], bladder: [GX, 0, -1.45], kidneys: [GX + 1.1, 0, -1.45], pancreas: [GX + 2.2, 0, -1.45],
 };

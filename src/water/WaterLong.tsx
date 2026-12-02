@@ -5,7 +5,8 @@ import { useThree } from '@react-three/fiber';
 import { Post } from '../engine/post';
 import * as THREE from 'three';
 import { Flat, Kitchen, Gut } from './sets';
-import { SHOTS, shotAt, dayAt, RIPS, REW_A, REW_B, KICKS, CARDS, Cam, Shot } from './shots';
+import { SHOTS, shotAt, dayAt, RIPS, REW_A, REW_B, KICKS, CARDS, Cam, Shot, ROW, MK, MS } from './shots';
+import { KX } from './sets';
 import { L, W } from './timeline';
 import { ease, clamp, pop } from './fx';
 
@@ -34,18 +35,33 @@ const LIGHT = {
   gut: { amb: '#ffdbe6', ambI: 1.35, dir: '#ffe6ee', dirI: 1.2, dirP: [57, 6, 5] as [number, number, number], bg: '#9a5a86' },
 };
 
-const World: React.FC<{ s: Shot; f: number }> = ({ s, f }) => {
-  const L0 = LIGHT[s.set]; const cam = camAt(s, f);
+const World: React.FC<{ s: Shot; f: number; cam?: Cam; vert?: boolean }> = ({ s, f, cam: cv, vert }) => {
+  const L0 = LIGHT[s.set]; const cam = cv ?? camAt(s, f);
   return <>
     <Rig cam={cam} />
     <ambientLight color={L0.amb} intensity={L0.ambI} />
     <directionalLight color={L0.dir} intensity={L0.dirI} position={L0.dirP} />
-    {s.set === 'flat' && <Flat />}
+    {s.set === 'flat' && <Flat table={!vert} />}
     {s.set === 'kitchen' && <Kitchen />}
     {s.set === 'gut' && <Gut />}
     {s.render(f)}
     <Post focus={dist(cam)} cInf={s.cInf ?? (dist(cam) < 2.7 ? 14 : dist(cam) < 3.8 ? 10 : 6)} />
   </>;
+};
+
+// ---------- vertical (Shorts) framing ----------
+// Same lens direction as the long form, re-aimed at the shot's subject, with the field of view set so a
+// chosen world width W fills the frame width of a tall canvas (aspect = width / height).
+type VF = { x: number; y: number; w: number };
+const VFRAME: Record<string, VF> = {
+  cold: { x: MS[0], y: 1.05, w: 1.45 }, sofa3: { x: MS[0], y: 1.05, w: 1.5 }, myth: { x: 0, y: 1.1, w: 2.5 },
+  brainCU: { x: ROW.brain[0], y: 1.25, w: 1.35 }, stomCU: { x: ROW.stomach[0], y: 0.7, w: 1.3 },
+  bottle: { x: MK[0], y: 1.0, w: 1.45 }, kitchen14: { x: MK[0], y: 1.0, w: 1.45 }, sips: { x: MK[0], y: 1.0, w: 1.45 },
+};
+export const vcam = (c: Cam, v: VF, aspect: number): Cam => {
+  const o = [c.pos[0] - c.look[0], c.pos[1] - c.look[1], c.pos[2] - c.look[2]]; const d = Math.hypot(o[0], o[1], o[2]);
+  const look: Cam['look'] = [v.x, v.y, c.look[2]];
+  return { look, pos: [look[0] + o[0], look[1] + o[1], look[2] + o[2]], fov: (2 * Math.atan(v.w / aspect / 2 / d) * 180) / Math.PI };
 };
 
 // ---------- overlays ----------
@@ -73,12 +89,12 @@ const Hud: React.FC<{ f: number }> = ({ f }) => {
   );
 };
 const TXT: React.CSSProperties = { fontFamily: FONT, fontWeight: 900, color: '#fff', WebkitTextStroke: '10px #1c0b1f', paintOrder: 'stroke fill', textShadow: '0 6px 0 rgba(28,11,31,.55)', letterSpacing: 1, textAlign: 'center', lineHeight: 1.05 };
-const NumCard: React.FC<{ f: number; low?: boolean }> = ({ f, low }) => {
+const NumCard: React.FC<{ f: number; low?: boolean; vert?: boolean }> = ({ f, low, vert }) => {
   const c = CARDS.find((c) => f >= c.a && f < c.b); if (!c) return null;
   const k = pop(f, c.a), out = clamp((c.b - f) / 6);
   const [first, ...rest] = c.text.split(' ');
   return (
-    <div style={{ position: 'absolute', left: low ? 460 : 90, top: low ? 50 : 360, width: low ? 1000 : 820, transform: `scale(${k * out})`, transformOrigin: 'center', ...TXT }}>
+    <div style={{ position: 'absolute', left: vert ? 40 : low ? 460 : 90, top: vert ? (low ? 560 : 1400) : low ? 50 : 360, width: vert ? 1000 : low ? 1000 : 820, transform: `scale(${k * out})`, transformOrigin: 'center', ...TXT }}>
       <div style={{ fontSize: 104 }}><span style={{ color: c.col }}>{first}</span> {rest.join(' ')}</div>
       {c.sub && <div style={{ fontSize: 52, marginTop: 8 }}>{c.sub}</div>}
     </div>
@@ -86,25 +102,25 @@ const NumCard: React.FC<{ f: number; low?: boolean }> = ({ f, low }) => {
 };
 // organ name tag, projected from the organ's head into screen space and kept inside the frame
 const PC = new THREE.PerspectiveCamera(40, 16 / 9, 0.05, 80);
-const Tags: React.FC<{ s: Shot; f: number }> = ({ s, f }) => {
+const Tags: React.FC<{ s: Shot; f: number; cam?: Cam; W?: number; H?: number }> = ({ s, f, cam: cv, W = 1920, H = 1080 }) => {
   if (!s.tags) return null;
-  const cam = camAt(s, f); PC.fov = cam.fov; PC.position.set(...cam.pos); PC.lookAt(...cam.look); PC.updateProjectionMatrix(); PC.updateMatrixWorld();
+  const cam = cv ?? camAt(s, f); PC.aspect = W / H; PC.fov = cam.fov; PC.position.set(...cam.pos); PC.lookAt(...cam.look); PC.updateProjectionMatrix(); PC.updateMatrixWorld();
   return <>{s.tags(f).map((t) => {
     const v = new THREE.Vector3(...t.p).project(PC); if (v.z > 1 || t.k <= 0) return null;
-    const x = Math.min(1700, Math.max(220, (v.x * 0.5 + 0.5) * 1920)), y = Math.max(96, (0.5 - v.y * 0.5) * 1080);
+    const x = Math.min(W - 220, Math.max(220, (v.x * 0.5 + 0.5) * W)), y = Math.max(96, (0.5 - v.y * 0.5) * H);
     return <div key={t.text} style={{ position: 'absolute', left: x - 300, top: y - 78, width: 600, display: 'flex', justifyContent: 'center', transform: `scale(${t.k})`, transformOrigin: '50% 100%' }}>
       <div style={{ ...TXT, fontSize: 58, color: t.col, WebkitTextStroke: '9px #1c0b1f', background: 'rgba(28,11,31,.0)', padding: '0 10px' }}>{t.text}</div>
     </div>;
   })}</>;
 };
-const Rip: React.FC<{ f: number }> = ({ f }) => {
+const Rip: React.FC<{ f: number; vert?: boolean }> = ({ f, vert }) => {
   const r = RIPS.find(([a]) => f >= a - 10 && f < a + 16); if (!r) return null;
   const [a, n] = r; const d = f - a;
   const page = (side: number, content: boolean) => {
     const drop = d < 0 ? ease((d + 10) / 8) : 1; const fly = d >= 2 ? ease((d - 2) / 13) : 0;
     const tx = side * fly * 1300, rot = side * fly * 28, ty = (1 - drop) * -1200 + fly * 260;
     return (
-      <div style={{ position: 'absolute', left: 560, top: 160, width: 800, height: 760, transform: `translate(${tx}px, ${ty}px) rotate(${rot}deg)`, clipPath: side < 0 ? 'polygon(0 0, 52% 0, 46% 30%, 54% 55%, 45% 80%, 50% 100%, 0 100%)' : 'polygon(52% 0, 100% 0, 100% 100%, 50% 100%, 45% 80%, 54% 55%, 46% 30%)' }}>
+      <div style={{ position: 'absolute', left: vert ? 140 : 560, top: vert ? 560 : 160, width: 800, height: 760, transform: `translate(${tx}px, ${ty}px) rotate(${rot}deg)`, clipPath: side < 0 ? 'polygon(0 0, 52% 0, 46% 30%, 54% 55%, 45% 80%, 50% 100%, 0 100%)' : 'polygon(52% 0, 100% 0, 100% 100%, 50% 100%, 45% 80%, 54% 55%, 46% 30%)' }}>
         <div style={{ position: 'absolute', inset: 0, background: '#fffaf0', border: '10px solid #241726', borderRadius: 30, overflow: 'hidden', boxShadow: '14px 16px 0 rgba(36,23,38,.6)' }}>
           <div style={{ height: 180, background: '#ff5a5f', borderBottom: '10px solid #241726', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FONT, fontWeight: 900, fontSize: 96, color: '#fff' }}>DAY</div>
           {content && <div style={{ fontFamily: FONT, fontWeight: 900, fontSize: 380, color: '#241726', textAlign: 'center', lineHeight: '540px' }}>{n}</div>}
@@ -114,19 +130,24 @@ const Rip: React.FC<{ f: number }> = ({ f }) => {
   };
   return <AbsoluteFill>{page(-1, true)}{page(1, true)}</AbsoluteFill>;
 };
-const Myth: React.FC<{ f: number }> = ({ f }) => {
+const Myth: React.FC<{ f: number; vert?: boolean }> = ({ f, vert }) => {
   const q0 = W('friend', 4), m0 = W('myth', 1), end = L('myth').b;
   if (f < q0 || f > end) return null;
   const qk = pop(f, q0), mk = pop(f, m0, 6);
   return <>
-    {f < m0 + 60 && <div style={{ position: 'absolute', left: 460, top: 60, width: 1000, transform: `scale(${qk})`, ...TXT, fontSize: 84 }}><span style={{ color: '#ffd23f' }}>8</span> GLASSES A DAY?</div>}
-    {f >= m0 && <div style={{ position: 'absolute', left: 820, top: 170, transform: `scale(${(2.2 - 1.2 * mk)}) rotate(-10deg)`, opacity: mk, fontFamily: FONT, fontWeight: 900, fontSize: 88, color: '#e8202e', background: '#fff', border: '9px solid #e8202e', borderRadius: 16, padding: '0 26px', letterSpacing: 4, boxShadow: '0 6px 0 rgba(28,11,31,.4)' }}>MYTH</div>}
+    {f < m0 + 60 && <div style={{ position: 'absolute', left: vert ? 40 : 460, top: vert ? 330 : 60, width: 1000, transform: `scale(${qk})`, ...TXT, fontSize: 84 }}><span style={{ color: '#ffd23f' }}>8</span> GLASSES A DAY?</div>}
+    {f >= m0 && <div style={{ position: 'absolute', left: vert ? 330 : 820, top: vert ? 470 : 170, transform: `scale(${(2.2 - 1.2 * mk)}) rotate(-10deg)`, opacity: mk, fontFamily: FONT, fontWeight: 900, fontSize: 88, color: '#e8202e', background: '#fff', border: '9px solid #e8202e', borderRadius: 16, padding: '0 26px', letterSpacing: 4, boxShadow: '0 6px 0 rgba(28,11,31,.4)' }}>MYTH</div>}
   </>;
 };
 const SplitUI: React.FC = () => <>
   <div style={{ position: 'absolute', left: 955, top: 0, width: 10, height: 1080, background: '#1c0b1f' }} />
   {([['SODA', 0, '#ff6b5b'], ['JELLY BEANS', 960, '#b48cff']] as const).map(([t, x, c]) => (
     <div key={t} style={{ position: 'absolute', left: x, top: 950, width: 960, ...TXT, fontSize: 78, color: c }}>{t}</div>))}
+</>;
+const SplitUIV: React.FC = () => <>
+  <div style={{ position: 'absolute', left: 0, top: 955, width: 1080, height: 10, background: '#1c0b1f' }} />
+  {([['SODA', 850, '#ff6b5b'], ['JELLY BEANS', 1810, '#b48cff']] as const).map(([t, y, c]) => (
+    <div key={t} style={{ position: 'absolute', left: 0, top: y, width: 1080, ...TXT, fontSize: 78, color: c }}>{t}</div>))}
 </>;
 const Rewind: React.FC<{ f: number }> = ({ f }) => {
   const k = Math.sin(((f - REW_A) / (REW_B - REW_A)) * Math.PI);
@@ -158,6 +179,42 @@ export const WaterScene: React.FC<{ frame: number }> = ({ frame: f }) => {
   );
 };
 
+const Canvas3D: React.FC<{ s: Shot; f: number; cam: Cam; w: number; h: number }> = ({ s, f, cam, w, h }) => (
+  <ThreeCanvas width={w} height={h} gl={{ antialias: true }} dpr={1} linear={false} flat><World s={s} f={f} cam={cam} vert /></ThreeCanvas>
+);
+export const WaterVScene: React.FC<{ frame: number }> = ({ frame: f }) => {
+  const s = shotAt(f); const c = camAt(s, f);
+  if (s.split) {
+    const half = (x: number) => vcam(c, { x, y: 1.2, w: 2.0 }, 1080 / 960);
+    return (
+      <AbsoluteFill style={{ background: LIGHT[s.set].bg }}>
+        <div style={{ position: 'absolute', top: 0, left: 0 }}><Canvas3D s={s} f={f} cam={half(KX - 0.55)} w={1080} h={960} /></div>
+        <div style={{ position: 'absolute', top: 960, left: 0 }}><Canvas3D s={s} f={f} cam={half(KX + 1.55)} w={1080} h={960} /></div>
+        <SplitUIV />
+        <NumCard f={f} low vert />
+      </AbsoluteFill>
+    );
+  }
+  const vf = VFRAME[s.id] ?? { x: c.look[0], y: c.look[1], w: 1.5 };
+  const cam = vcam(c, vf, 1080 / 1920);
+  return (
+    <AbsoluteFill style={{ background: LIGHT[s.set].bg }}>
+      <Canvas3D s={s} f={f} cam={cam} w={1080} h={1920} />
+      {s.dim ? <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 25%, rgba(20,10,30,.62) 75%)' }} /> : null}
+      {s.hud && <Hud f={f} />}
+      <NumCard f={f} vert />
+      <Tags s={s} f={f} cam={cam} W={1080} H={1920} />
+      <Myth f={f} vert />
+      <Rip f={f} vert />
+    </AbsoluteFill>
+  );
+};
+// a Short is a list of source frame ranges [a, b) from the long form, played back to back
+export const WaterShort: React.FC<{ segs: [number, number][] }> = ({ segs }) => {
+  let i = useCurrentFrame();
+  for (const [a, b] of segs) { if (i < b - a) return <WaterVScene frame={a + i} />; i -= b - a; }
+  const [a, b] = segs[segs.length - 1]; return <WaterVScene frame={b - 1} />;
+};
 export const WaterLong: React.FC = () => <WaterScene frame={useCurrentFrame()} />;
 export const WaterProbe: React.FC<{ probe: number[] }> = ({ probe }) => {
   const i = useCurrentFrame(); return <WaterScene frame={probe[Math.min(i, probe.length - 1)]} />;
