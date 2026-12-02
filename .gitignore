@@ -3,3 +3,4 @@ out/
 build*/
 *.log
 water/render/r.log
+deliver_water/*_4K.mp4
