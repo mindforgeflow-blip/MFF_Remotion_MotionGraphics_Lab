@@ -54,7 +54,7 @@ const World: React.FC<{ s: Shot; f: number; cam?: Cam; vert?: boolean }> = ({ s,
 // chosen world width W fills the frame width of a tall canvas (aspect = width / height).
 type VF = { x: number; y: number; w: number };
 const VFRAME: Record<string, VF> = {
-  cold: { x: MS[0], y: 1.05, w: 1.45 }, sofa3: { x: MS[0], y: 1.05, w: 1.5 }, myth: { x: 0, y: 1.1, w: 2.5 },
+  cold: { x: MS[0], y: 1.05, w: 1.45 }, sofa3: { x: MS[0], y: 1.05, w: 1.5 }, myth: { x: 0, y: 1.45, w: 2.1 },
   brainCU: { x: ROW.brain[0], y: 1.25, w: 1.35 }, stomCU: { x: ROW.stomach[0], y: 0.7, w: 1.3 },
   bottle: { x: MK[0], y: 1.0, w: 1.45 }, kitchen14: { x: MK[0], y: 1.0, w: 1.45 }, sips: { x: MK[0], y: 1.0, w: 1.45 },
 };
